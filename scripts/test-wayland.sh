@@ -25,7 +25,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then cat "$pomy_run/sway.log"; exit 1; fi
 for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; done
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
-    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 20 > "$pomy_run/app.log" 2>&1 &
+    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 45 > "$pomy_run/app.log" 2>&1 &
     pomy_app=$!
     sleep 3
     mkdir -p artifacts
@@ -43,6 +43,22 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
             exit 1
         fi
         pomy_previous=$pomy_page
+    done
+    # From Settings, skip New board and activate Light theme.
+    wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+    grim artifacts/sidebar-light.png
+    # Skip Dark theme and activate the collapse button.
+    wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+    grim artifacts/sidebar-collapsed-light.png
+    # The preceding control in the icon rail switches to the opposite theme.
+    wtype -s 1000 -M shift -k Tab -m shift -s 1000 -k Return -s 1000
+    grim artifacts/sidebar-collapsed-dark.png
+    for pomy_pair in 'settings sidebar-light' 'sidebar-light sidebar-collapsed-light' 'sidebar-collapsed-light sidebar-collapsed-dark'; do
+        set -- $pomy_pair
+        if cmp -s "artifacts/$1.png" "artifacts/$2.png"; then
+            printf 'Sidebar control did not render %s\n' "$2" >&2
+            exit 1
+        fi
     done
     wait "$pomy_app"
     cat "$pomy_run/app.log"

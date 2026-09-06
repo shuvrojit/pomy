@@ -92,6 +92,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
 
 ## Workflows
 
+- **Navigation:** use the sidebar's edge chevron to switch between labeled navigation
+  and a compact icon rail. Icons show tooltips; all controls work with Tab and Enter.
+  The blue **New board** shortcut opens and focuses the board-name field. The footer
+  switches between Light and Dark and saves your choice; choose System in Settings
+  to follow your desktop's theme again.
 - **Timer:** 25-minute focus, 5-minute short break, 15-minute long break after four
   completed focus sessions. Customize durations and automatic transitions in Settings.
   Pause/resume, extend by 5 or 10 minutes, save partial work, discard, or change modes.
@@ -179,7 +184,8 @@ POMY_UI_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -
 
 The script starts and stops its own isolated headless compositor. It does not stop or
 inspect existing applications. Screenshots are written to `artifacts/timer.png`,
-`boards.png`, `history.png`, and `settings.png`.
+`boards.png`, `history.png`, and `settings.png`, plus `sidebar-light.png`,
+`sidebar-collapsed-light.png`, and `sidebar-collapsed-dark.png`.
 
 ## Packages
 

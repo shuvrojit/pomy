@@ -9,15 +9,16 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 56 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 60 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
+| Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
 | Optimized Linux release build | Passed with the locked dependency set |
-| Final Linux DEB | Archive inspected; packaged executable hash matches the release binary; executable mode, desktop entry, icons, license, and docs present |
-| Final Linux AppImage | Code and read-only data match the release executable; private Sway idle, four-screen keyboard navigation, and clean exit passed |
+| Initial Linux DEB | Archive inspected; packaged executable hash matches the release binary; executable mode, desktop entry, icons, license, and docs present |
+| Initial Linux AppImage | Code and read-only data match the release executable; private Sway idle, four-screen keyboard navigation, and clean exit passed |
 
 Local packages and their SHA-256 checksums are in `artifacts/packages/`. These files
 are build outputs and are intentionally not committed. The local glibc 2.44 build is
@@ -25,6 +26,10 @@ for this machine; use the native CI packaging workflow for an Ubuntu 24.04 basel
 The AppImage packager adds a relative library search path to its executable, so its
 whole-file executable hash differs from the unmodified DEB binary; code/data sections
 were compared directly after extraction.
+
+Those packages predate the sidebar refresh. Rebuild packages or use `make install`
+to include the current sidebar. The Windows and macOS checks also refer to the initial
+build; the sidebar refresh was exercised on Linux.
 
 The Windows check uses the installed SQLite pkg-config metadata to avoid needing a
 Windows C linker for `cargo check`/Clippy. It does not produce a Windows executable:
@@ -39,9 +44,13 @@ Tests cover countdown and interruption ordering, recovery, task switches and pau
 break cycles, extensions at expiry, imported counter overflow, privacy redaction,
 unknown observations, focus ratio/coverage, interval filtering, and board invariants.
 Real SQLite fixtures cover reopen, idempotence, write failure rollback/retry, backup
-replacement, malformed input rejection, and deletion. Ten egui interaction tests cover
-the primary user workflows. Native desktop integrations have both policy tests and
-OS-specific compilation checks; the policy tests do not prove a desktop service exists.
+replacement, malformed input rejection, and deletion. Fourteen egui interaction tests cover
+the primary user workflows, sidebar collapse and navigation, persistent theme changes,
+board creation in both sidebar sizes at the 760×560 minimum window size, and preservation
+of unsaved settings when changing themes. The four sidebar tests were observed
+failing before their implementations and passing afterward. Native desktop integrations
+have both policy tests and OS-specific compilation checks; the policy tests do not prove
+a desktop service exists.
 
 ## Native desktop acceptance
 
