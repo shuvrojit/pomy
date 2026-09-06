@@ -9,8 +9,18 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         if self.saved_preferences.as_ref() != Some(&snapshot.state.preferences) {
-            self.preferences = Some(snapshot.state.preferences.clone());
-            self.saved_preferences = self.preferences.clone();
+            let saved = &snapshot.state.preferences;
+            let only_theme_changed = self.saved_preferences.as_ref().is_some_and(|previous| {
+                let mut previous = previous.clone();
+                previous.theme = saved.theme;
+                previous == *saved
+            });
+            if only_theme_changed && let Some(draft) = &mut self.preferences {
+                draft.theme = saved.theme;
+            } else {
+                self.preferences = Some(saved.clone());
+            }
+            self.saved_preferences = Some(saved.clone());
         }
         if self.saved_schedule.as_ref() != Some(snapshot.state.timer.settings()) {
             self.schedule = Some(snapshot.state.timer.settings().clone());

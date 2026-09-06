@@ -133,6 +133,56 @@ fn new_board_shortcut_focuses_the_form_in_both_sidebar_sizes_at_minimum_window_s
 }
 
 #[test]
+fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state
+                        .1
+                        .dispatch(
+                            command,
+                            Stamp {
+                                monotonic_ms: 0,
+                                unix_ms: 0,
+                            },
+                        )
+                        .unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness
+        .get_by_label("Record foreground applications during focus")
+        .click();
+    harness.run();
+    harness.get_by_label("Light theme").click();
+    harness.run();
+    assert!(
+        !harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .preferences
+            .capture_activity
+    );
+    harness.get_by_label("Save preferences").click();
+    harness.run();
+    let preferences = harness.state().1.snapshot().state.preferences;
+    assert!(
+        preferences.capture_activity,
+        "Theme changes must retain unsaved settings edits"
+    );
+    assert_eq!(preferences.theme, pomy_core::Theme::Light);
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
