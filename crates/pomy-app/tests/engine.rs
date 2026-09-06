@@ -212,3 +212,52 @@ fn customize_columns_and_archive_tasks_without_losing_history() {
     assert_eq!(restored.history[0].time_for_task(task), 2_000);
     assert_eq!(restored.history[0].unassigned_ms(), 1_000);
 }
+
+#[test]
+fn privacy_changes_clear_observations_immediately_and_invalid_settings_are_visible() {
+    use pomy_core::{Activity, Preferences};
+    use pomy_platform::{Capabilities, PlatformSample};
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let prefs = Preferences {
+        capture_activity: true,
+        capture_titles: true,
+        ..Default::default()
+    };
+    engine.dispatch(Command::Preferences(prefs), at(0)).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    engine
+        .tick(
+            at(1),
+            Some(PlatformSample {
+                activity: Activity::App {
+                    name: "Editor".into(),
+                    title: Some("Private".into()),
+                },
+                locked: Some(false),
+                capabilities: Capabilities::default(),
+            }),
+        )
+        .unwrap();
+    engine
+        .dispatch(Command::Preferences(Preferences::default()), at(2))
+        .unwrap();
+    engine.dispatch(Command::Finish, at(3)).unwrap();
+    let snapshot = engine.snapshot();
+    assert!(matches!(
+        snapshot.history[0].activities.last().unwrap().activity,
+        Activity::Unknown(_)
+    ));
+    let invalid = Preferences {
+        idle_minutes: 0,
+        ..Default::default()
+    };
+    assert!(
+        engine
+            .dispatch(Command::Preferences(invalid), at(3))
+            .is_err()
+    );
+    assert!(engine.snapshot().notice.unwrap().contains("Idle threshold"));
+    assert_eq!(engine.snapshot().state.preferences.idle_minutes, 5);
+    assert!(engine.snapshot().error.is_none());
+}

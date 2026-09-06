@@ -55,6 +55,7 @@ pub enum Command {
         archived: bool,
     },
     ConfigureTimer(TimerSettings),
+    Preferences(pomy_core::Preferences),
     RetrySave,
 }
 
@@ -63,6 +64,7 @@ pub struct Snapshot {
     pub state: AppState,
     pub history: Arc<Vec<Session>>,
     pub error: Option<String>,
+    pub notice: Option<String>,
     pub capabilities: Capabilities,
 }
 
@@ -72,6 +74,7 @@ pub struct Engine {
     store: Store,
     pending: Vec<Session>,
     error: Option<String>,
+    notice: Option<String>,
     last_checkpoint_ms: u64,
     completions: Vec<Session>,
     capabilities: Capabilities,
@@ -93,6 +96,7 @@ impl Engine {
             store,
             pending: Vec::new(),
             error: None,
+            notice: None,
             last_checkpoint_ms: 0,
             completions: Vec::new(),
             capabilities: Capabilities::default(),
@@ -104,10 +108,19 @@ impl Engine {
             state: self.state.clone(),
             history: self.history.clone(),
             error: self.error.clone(),
+            notice: self.notice.clone(),
             capabilities: self.capabilities.clone(),
         }
     }
     pub fn dispatch(&mut self, command: Command, now: Stamp) -> Result<(), String> {
+        self.notice = None;
+        let result = self.apply(command, now);
+        if let Err(error) = &result {
+            self.notice = Some(error.clone());
+        }
+        result
+    }
+    fn apply(&mut self, command: Command, now: Stamp) -> Result<(), String> {
         if self.error.is_some() && !matches!(command, Command::RetrySave) {
             return Err("Resolve the storage error and retry saving before continuing".into());
         }
@@ -182,6 +195,15 @@ impl Engine {
                 }
             }
             Command::ConfigureTimer(settings) => self.state.timer.configure(settings)?,
+            Command::Preferences(preferences) => {
+                let mut candidate = self.state.clone();
+                candidate.preferences = preferences;
+                candidate.validate()?;
+                candidate
+                    .timer
+                    .observe(Activity::Unknown("Preferences changed".into()), now);
+                self.state = candidate;
+            }
             Command::RetrySave => {}
         }
         self.persist(now)
