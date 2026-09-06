@@ -96,3 +96,30 @@ fn four_completed_focus_sessions_lead_to_a_long_break_and_are_emitted_once() {
         }
     }
 }
+
+#[test]
+fn extended_work_can_be_saved_as_partial_while_discard_removes_unsaved_work() {
+    use pomy_core::{Mode, SessionOutcome};
+    let mut timer = Timer::new(TimerSettings::default());
+    timer.start(at(0)).unwrap();
+    timer.extend(5).unwrap();
+    assert_eq!(timer.remaining_ms(), 1_800_000);
+    timer.finish_early(at(2)).unwrap();
+    let records = timer.take_finished();
+    assert_eq!(
+        (
+            records[0].duration_ms,
+            records[0].outcome,
+            timer.completed_focuses()
+        ),
+        (2_000, SessionOutcome::Partial, 0)
+    );
+    timer.set_mode(Mode::Focus).unwrap();
+    timer.start(at(3)).unwrap();
+    timer.discard();
+    assert!(timer.take_finished().is_empty());
+    assert_eq!(
+        (timer.phase(), timer.remaining_ms()),
+        (Phase::Ready, 1_500_000)
+    );
+}

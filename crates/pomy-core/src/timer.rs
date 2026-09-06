@@ -143,6 +143,50 @@ impl Timer {
         self.remaining_ms = self.duration();
         Ok(())
     }
+    pub fn set_mode(&mut self, mode: Mode) -> Result<(), String> {
+        if matches!(self.phase, Phase::Running | Phase::Paused) {
+            return Err("Stop the timer before switching modes".into());
+        }
+        self.mode = mode;
+        self.discard();
+        Ok(())
+    }
+    pub fn discard(&mut self) {
+        self.session = None;
+        self.phase = Phase::Ready;
+        self.pause_reason = None;
+        self.last = None;
+        self.remaining_ms = self.duration();
+    }
+    pub fn extend(&mut self, minutes: u32) -> Result<(), String> {
+        if !matches!(self.phase, Phase::Running | Phase::Paused) {
+            return Err("Start a timer before extending it".into());
+        }
+        if !matches!(minutes, 5 | 10) {
+            return Err("Extend by five or ten minutes".into());
+        }
+        self.remaining_ms = self
+            .remaining_ms
+            .saturating_add(u64::from(minutes) * 60_000);
+        Ok(())
+    }
+    pub fn finish_early(&mut self, now: Stamp) -> Result<(), String> {
+        self.tick(now);
+        if self.phase == Phase::Completed {
+            return Ok(());
+        }
+        let Some(mut session) = self.session.take() else {
+            return Err("No active session".into());
+        };
+        if session.duration_ms > 0 {
+            session.ended_at_ms = Some(now.unix_ms);
+            session.outcome = SessionOutcome::Partial;
+            self.finished.push(session);
+        }
+        self.phase = Phase::Completed;
+        self.pause_reason = None;
+        Ok(())
+    }
     pub fn remaining_ms(&self) -> u64 {
         self.remaining_ms
     }
