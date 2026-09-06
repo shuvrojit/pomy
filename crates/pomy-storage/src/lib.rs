@@ -140,8 +140,16 @@ impl Store {
         if backup.version != 1 {
             return Err(Error::Invalid("Unsupported backup version".into()));
         }
+        if !backup.state.timer.take_finished().is_empty() {
+            return Err(Error::Invalid(
+                "Backups cannot contain pending session writes".into(),
+            ));
+        }
         backup.state.validate().map_err(Error::Invalid)?;
         let mut ids = std::collections::HashSet::new();
+        if let Some(active) = backup.state.timer.session() {
+            ids.insert(active.id);
+        }
         for session in &backup.sessions {
             if !ids.insert(session.id)
                 || session.outcome == SessionOutcome::InProgress

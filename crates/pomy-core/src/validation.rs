@@ -63,8 +63,16 @@ impl AppState {
         Ok(())
     }
     pub fn validate_session(&self, session: &Session) -> Result<(), String> {
+        valid_time(session.started_at_ms)?;
+        if let Some(end) = session.ended_at_ms {
+            valid_time(end)?;
+        }
+        if session.duration_ms > i64::MAX as u64 {
+            return Err("Session duration overflow".into());
+        }
         let mut offset = 0_u64;
         for allocation in &session.allocations {
+            valid_interval(allocation.started_at_ms, allocation.duration_ms)?;
             if allocation.offset_ms != offset || allocation.duration_ms == 0 {
                 return Err("Invalid task time interval".into());
             }
@@ -82,6 +90,7 @@ impl AppState {
         }
         let mut end = 0;
         for interval in &session.activities {
+            valid_interval(interval.started_at_ms, interval.duration_ms)?;
             if interval.offset_ms < end || interval.duration_ms == 0 {
                 return Err("Overlapping activity intervals".into());
             }
@@ -98,4 +107,20 @@ impl AppState {
         }
         Ok(())
     }
+}
+
+fn valid_time(ms: i64) -> Result<(), String> {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|_| ())
+        .ok_or_else(|| "Timestamp is outside the supported calendar range".into())
+}
+
+fn valid_interval(start: i64, duration: u64) -> Result<(), String> {
+    valid_time(start)?;
+    let duration = i64::try_from(duration).map_err(|_| "Interval duration overflow")?;
+    valid_time(
+        start
+            .checked_add(duration)
+            .ok_or("Interval timestamp overflow")?,
+    )
 }

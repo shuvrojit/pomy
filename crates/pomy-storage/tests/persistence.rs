@@ -117,3 +117,42 @@ fn malformed_timer_checkpoints_are_rejected_before_a_restore_changes_data() {
     overflow["state"]["timer"]["remaining_ms"] = serde_json::json!(u64::MAX);
     assert!(store.restore_json(&overflow.to_string()).is_err());
 }
+
+#[test]
+fn restore_rejects_overflowing_intervals_and_hidden_pending_sessions() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = Store::open(directory.path().join("pomy.db")).unwrap();
+    let mut state = AppState::default();
+    state.boards.add_board("Keep me").unwrap();
+    state
+        .timer
+        .start(Stamp {
+            monotonic_ms: 0,
+            unix_ms: 0,
+        })
+        .unwrap();
+    state
+        .timer
+        .finish_early(Stamp {
+            monotonic_ms: 1_000,
+            unix_ms: 1_000,
+        })
+        .unwrap();
+    let finished = state.timer.take_finished();
+    store.commit(&state, &finished).unwrap();
+    let backup: serde_json::Value = serde_json::from_str(&store.export_json().unwrap()).unwrap();
+    let mut bad = backup.clone();
+    bad["sessions"][0]["allocations"][0]["started_at_ms"] = serde_json::json!(i64::MAX);
+    assert!(
+        store.restore_json(&bad.to_string()).is_err(),
+        "invalid wall-time interval accepted"
+    );
+    let mut bad = backup.clone();
+    bad["state"]["timer"]["finished"] = backup["sessions"].clone();
+    assert!(
+        store.restore_json(&bad.to_string()).is_err(),
+        "hidden pending history accepted"
+    );
+    assert_eq!(store.load().unwrap().boards.boards[0].name, "Keep me");
+    assert_eq!(store.sessions().unwrap().len(), 1);
+}
