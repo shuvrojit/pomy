@@ -356,3 +356,41 @@ fn extending_at_completion_does_not_extend_the_automatically_started_break() {
     assert_eq!(snapshot.state.timer.remaining_ms(), 300_000);
     assert_eq!(snapshot.history.len(), 1);
 }
+
+#[test]
+fn failed_checkpoints_pause_and_retry_without_losing_or_duplicating_work() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    let fixture = rusqlite::Connection::open(&path).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_checkpoint BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;").unwrap();
+    for second in 1..5 {
+        engine.tick(at(second), None).unwrap();
+    }
+    assert!(engine.tick(at(5), None).is_err());
+    assert_eq!(engine.snapshot().state.timer.phase(), Phase::Paused);
+    assert!(engine.snapshot().error.is_some());
+    assert!(engine.dispatch(Command::Start, at(6)).is_err());
+    fixture
+        .execute_batch("DROP TRIGGER refuse_checkpoint;")
+        .unwrap();
+    engine.dispatch(Command::RetrySave, at(7)).unwrap();
+    assert!(engine.snapshot().error.is_none());
+    engine.dispatch(Command::Start, at(8)).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_history BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'fixture history failure'); END;").unwrap();
+    assert!(engine.dispatch(Command::Finish, at(9)).is_err());
+    assert!(engine.snapshot().history.is_empty());
+    let persisted = pomy_storage::Store::open(&path).unwrap();
+    assert_eq!(persisted.load().unwrap().timer.phase(), Phase::Running);
+    assert!(persisted.sessions().unwrap().is_empty());
+    fixture
+        .execute_batch("DROP TRIGGER refuse_history;")
+        .unwrap();
+    engine.dispatch(Command::RetrySave, at(10)).unwrap();
+    engine.dispatch(Command::RetrySave, at(11)).unwrap();
+    let recovered = Engine::open(&path).unwrap().snapshot();
+    assert_eq!(recovered.history.len(), 1);
+    assert_eq!(recovered.history[0].duration_ms, 6_000);
+    assert_eq!(recovered.state.timer.phase(), Phase::Completed);
+}

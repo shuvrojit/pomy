@@ -40,3 +40,4 @@ tray-icon = "0.24"
 [dev-dependencies]
 egui_kittest = "0.36"
 image = { version = "0.25", default-features = false, features = ["png"] }
+rusqlite = { version = "0.40", features = ["bundled"] }

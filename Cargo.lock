@@ -3286,6 +3286,7 @@ dependencies = [
  "pulldown-cmark",
  "rfd",
  "rodio",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
