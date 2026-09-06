@@ -1,6 +1,7 @@
 # Validation record
 
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
+Board UI validation refreshed on 2026-09-07 on the same host.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -9,10 +10,11 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 60 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 64 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
+| Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -27,9 +29,9 @@ The AppImage packager adds a relative library search path to its executable, so 
 whole-file executable hash differs from the unmodified DEB binary; code/data sections
 were compared directly after extraction.
 
-Those packages predate the sidebar refresh. Rebuild packages or use `make install`
-to include the current sidebar. The Windows and macOS checks also refer to the initial
-build; the sidebar refresh was exercised on Linux.
+Those packages predate the UI refreshes. Rebuild packages or use `make install`
+to include the current interface. The Windows and macOS checks also refer to the initial
+build; the UI refreshes were exercised on Linux.
 
 The Windows check uses the installed SQLite pkg-config metadata to avoid needing a
 Windows C linker for `cargo check`/Clippy. It does not produce a Windows executable:
@@ -44,13 +46,20 @@ Tests cover countdown and interruption ordering, recovery, task switches and pau
 break cycles, extensions at expiry, imported counter overflow, privacy redaction,
 unknown observations, focus ratio/coverage, interval filtering, and board invariants.
 Real SQLite fixtures cover reopen, idempotence, write failure rollback/retry, backup
-replacement, malformed input rejection, and deletion. Fourteen egui interaction tests cover
+replacement, malformed input rejection, and deletion. Eighteen egui interaction tests cover
 the primary user workflows, sidebar collapse and navigation, persistent theme changes,
 board creation in both sidebar sizes at the 760×560 minimum window size, and preservation
 of unsaved settings when changing themes. The four sidebar tests were observed
 failing before their implementations and passing afterward. Native desktop integrations
 have both policy tests and OS-specific compilation checks; the policy tests do not prove
 a desktop service exists.
+
+The board refresh adds test-first checks for keyboard board creation/cancellation,
+direct column task creation with durable placement, search feedback and board context,
+and vertical card stacking with three lanes fitting the desktop window. The layout
+regression was caught in a populated native preview, reproduced in the GUI test, and
+fixed before the final visual checks. The native fixture includes long task titles and
+captures dark, light, and 760×560 layouts without opening existing records.
 
 ## Native desktop acceptance
 

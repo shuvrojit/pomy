@@ -1,0 +1,94 @@
+//! Create sample boards in a new, disposable data directory for native UI checks.
+use pomy::{Command, Engine};
+use pomy_core::{ColumnRole, Stamp};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = std::env::args_os()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .ok_or("Usage: board_fixture <unused-data-directory>")?;
+    let database = directory.join("pomy.db");
+    if database.exists() {
+        return Err("Refusing to overwrite an existing database".into());
+    }
+    std::fs::create_dir_all(&directory)?;
+    let mut engine = Engine::open(database)?;
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine.dispatch(Command::AddBoard("Personal".into()), now)?;
+    engine.dispatch(Command::AddBoard("Website launch".into()), now)?;
+    let board = engine.snapshot().state.boards.boards[1].id;
+    for (role, title, description, estimate) in [
+        (
+            ColumnRole::Todo,
+            "Sketch the onboarding flow",
+            "Map the first five minutes of the experience.",
+            25,
+        ),
+        (
+            ColumnRole::Todo,
+            "Review keyboard and screen-reader accessibility across the new pages",
+            "Check that every control has a clear name and a visible focus state.",
+            30,
+        ),
+        (
+            ColumnRole::Todo,
+            "Write the release checklist",
+            "Keep the launch simple and repeatable.",
+            15,
+        ),
+        (
+            ColumnRole::InProgress,
+            "Design the landing page",
+            "One clear message, with room to breathe.",
+            45,
+        ),
+        (
+            ColumnRole::InProgress,
+            "Draft the project brief",
+            "Bring the goals and scope together in one place.",
+            25,
+        ),
+        (
+            ColumnRole::Done,
+            "Define the project goals",
+            "Agree on what a successful launch looks like.",
+            25,
+        ),
+    ] {
+        let column = engine
+            .snapshot()
+            .state
+            .boards
+            .role_column(board, role)
+            .unwrap();
+        engine.dispatch(
+            Command::AddTaskToColumn {
+                column,
+                title: title.into(),
+            },
+            now,
+        )?;
+        let task = engine
+            .snapshot()
+            .state
+            .boards
+            .tasks
+            .values()
+            .find(|task| task.title == title)
+            .unwrap()
+            .id;
+        engine.dispatch(
+            Command::EditTask {
+                id: task,
+                title: title.into(),
+                description: description.into(),
+                estimate,
+            },
+            now,
+        )?;
+    }
+    Ok(())
+}

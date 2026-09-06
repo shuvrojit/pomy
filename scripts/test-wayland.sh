@@ -11,7 +11,7 @@ unset DISPLAY WAYLAND_DISPLAY SWAYSOCK
 printf '%s\n' 'output HEADLESS-1 mode 1280x900' 'default_border none' 'seat seat0 fallback true' > "$pomy_run/sway.conf"
 sway -c "$pomy_run/sway.conf" > "$pomy_run/sway.log" 2>&1 &
 pomy_compositor=$!
-trap 'kill "$pomy_compositor" 2>/dev/null || true' EXIT
+trap 'if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
 pomy_attempt=0
 while [ "$pomy_attempt" -lt 50 ]; do
     for pomy_socket in "$pomy_run"/wayland-*; do
@@ -25,9 +25,22 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then cat "$pomy_run/sway.log"; exit 1; fi
 for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; done
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
+    fi
     "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 45 > "$pomy_run/app.log" 2>&1 &
     pomy_app=$!
-    sleep 3
+    pomy_attempt=0
+    while [ "$pomy_attempt" -lt 150 ]; do
+        if swaymsg -t get_tree -r | python3 -c 'import json,sys; tree=json.load(sys.stdin); walk=lambda n: n.get("app_id") == "org.pomy.Pomy" or any(walk(c) for c in n.get("nodes", []) + n.get("floating_nodes", [])); sys.exit(0 if walk(tree) else 1)'; then
+            break
+        fi
+        if ! kill -0 "$pomy_app" 2>/dev/null; then cat "$pomy_run/app.log"; exit 1; fi
+        pomy_attempt=$((pomy_attempt + 1))
+        sleep 0.2
+    done
+    if [ "$pomy_attempt" -eq 150 ]; then cat "$pomy_run/app.log"; printf 'Pomy window did not appear\n' >&2; exit 1; fi
+    sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
     # A virtual keyboard belongs only to this isolated Wayland connection.
@@ -47,19 +60,29 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     # From Settings, skip New board and activate Light theme.
     wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
     grim artifacts/sidebar-light.png
-    # Skip Dark theme and activate the collapse button.
-    wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
-    grim artifacts/sidebar-collapsed-light.png
-    # The preceding control in the icon rail switches to the opposite theme.
-    wtype -s 1000 -M shift -k Tab -m shift -s 1000 -k Return -s 1000
-    grim artifacts/sidebar-collapsed-dark.png
-    for pomy_pair in 'settings sidebar-light' 'sidebar-light sidebar-collapsed-light' 'sidebar-collapsed-light sidebar-collapsed-dark'; do
-        set -- $pomy_pair
-        if cmp -s "artifacts/$1.png" "artifacts/$2.png"; then
-            printf 'Sidebar control did not render %s\n' "$2" >&2
-            exit 1
-        fi
-    done
+    if [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+        # Return from the light-theme control to Boards using this private keyboard.
+        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+        grim artifacts/boards-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/boards-narrow.png
+    else
+        # Skip Dark theme and activate the collapse button.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/sidebar-collapsed-light.png
+        # The preceding control in the icon rail switches to the opposite theme.
+        wtype -s 1000 -M shift -k Tab -m shift -s 1000 -k Return -s 1000
+        grim artifacts/sidebar-collapsed-dark.png
+        for pomy_pair in 'settings sidebar-light' 'sidebar-light sidebar-collapsed-light' 'sidebar-collapsed-light sidebar-collapsed-dark'; do
+            set -- $pomy_pair
+            if cmp -s "artifacts/$1.png" "artifacts/$2.png"; then
+                printf 'Sidebar control did not render %s\n' "$2" >&2
+                exit 1
+            fi
+        done
+    fi
     wait "$pomy_app"
+    pomy_app=
     cat "$pomy_run/app.log"
 fi

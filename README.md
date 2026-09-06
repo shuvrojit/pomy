@@ -100,10 +100,17 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
 - **Timer:** 25-minute focus, 5-minute short break, 15-minute long break after four
   completed focus sessions. Customize durations and automatic transitions in Settings.
   Pause/resume, extend by 5 or 10 minutes, save partial work, discard, or change modes.
-- **Boards:** create projects, edit Markdown task descriptions and minute estimates,
+- **Boards:** switch between projects using the board tabs. **Create a board** opens
+  a focused dialog; Enter creates it and Escape cancels. Each column has **Add task**
+  for adding work directly to that stage, with Enter for quick entry and Escape to
+  cancel. Columns share the available width and scroll horizontally in narrow windows.
+  Edit Markdown task descriptions and minute estimates,
   search tasks, add/reorder columns, move cards by dragging or menu/buttons, and archive
   or restore tasks and boards. One task receives focus time. Changing tasks splits the
   recorded interval; completing or archiving the selected task continues unassigned.
+  Search results identify their board and column; clearing search returns to the
+  selected board. The **…** menus hold board, column, and task options; **Archived**
+  holds restoration controls.
 - **History:** daily, weekly, and monthly ranges; a calendar; board/task/app filters;
   application totals; estimates versus actual time; and an ordered session timeline.
   Pauses and repeated visits to an application retain their positions in history.
@@ -175,7 +182,7 @@ cargo build -p pomy --release --locked --target-dir target/release-build
 ```
 
 Tests use fake clocks/OS fixtures at system boundaries, real temporary SQLite databases,
-and egui interaction tests. Native Wayland validation needs `sway`, `grim`, `wtype`, and Mesa:
+and egui interaction tests. Native Wayland validation needs `sway`, `grim`, `wtype`, Python 3, and Mesa:
 
 ```sh
 dbus-run-session -- sh scripts/test-wayland.sh
@@ -186,6 +193,17 @@ The script starts and stops its own isolated headless compositor. It does not st
 inspect existing applications. Screenshots are written to `artifacts/timer.png`,
 `boards.png`, `history.png`, and `settings.png`, plus `sidebar-light.png`,
 `sidebar-collapsed-light.png`, and `sidebar-collapsed-dark.png`.
+
+To inspect populated boards, including long task titles, in both themes and at the
+minimum 760×560 window size:
+
+```sh
+POMY_UI_SMOKE=1 POMY_BOARD_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This uses disposable sample projects and writes `artifacts/boards.png`,
+`boards-light.png`, and `boards-narrow.png`. The fixture example refuses to overwrite
+an existing database.
 
 ## Packages
 
