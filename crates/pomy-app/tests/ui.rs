@@ -183,6 +183,64 @@ fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
 }
 
 #[test]
+fn board_creation_dialog_supports_cancel_and_keyboard_submission() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state
+                        .1
+                        .dispatch(
+                            command,
+                            Stamp {
+                                monotonic_ms: 0,
+                                unix_ms: 0,
+                            },
+                        )
+                        .unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("Create a board").is_some(),
+        "Board creation should have one clear entry point"
+    );
+    harness.get_by_label("Create a board").click();
+    harness.run();
+    assert!(harness.get_by_label("Board name").is_focused());
+    harness.key_press(eframe::egui::Key::Enter);
+    harness.run();
+    assert!(
+        harness.query_by_label("Board name").is_some(),
+        "An empty name must keep the dialog open"
+    );
+    harness
+        .get_by_label("Board name")
+        .type_text("Discard this draft");
+    harness.run();
+    harness.key_press(eframe::egui::Key::Escape);
+    harness.run();
+    assert!(harness.state().1.snapshot().state.boards.boards.is_empty());
+    assert!(harness.query_by_label("Board name").is_none());
+    harness.get_by_label("Create a board").click();
+    harness.run();
+    harness.get_by_label("Board name").type_text("Writing");
+    harness.run();
+    harness.key_press(eframe::egui::Key::Enter);
+    harness.run();
+    let snapshot = harness.state().1.snapshot();
+    assert_eq!(snapshot.state.boards.boards.len(), 1);
+    assert_eq!(snapshot.state.boards.boards[0].name, "Writing");
+    assert!(harness.query_by_label("Board name").is_none());
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
@@ -240,6 +298,8 @@ fn user_can_create_a_board_task_and_focus_it_from_the_board() {
         (UiState::default(), engine),
     );
     harness.get_by_label("Boards").click();
+    harness.run();
+    harness.get_by_label("Create a board").click();
     harness.run();
     harness.get_by_label("Board name").focus();
     harness.get_by_label("Board name").type_text("Writing");

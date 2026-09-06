@@ -136,8 +136,7 @@ impl UiState {
                         let footer_height = if collapsed { 91.0 } else { 163.0 };
                         ui.add_space((ui.available_height() - footer_height).max(16.0));
                         if new_board(ui, collapsed, &palette).clicked() {
-                            self.page = Page::Boards;
-                            self.focus_board_name = true;
+                            self.open_board_composer();
                         }
                         ui.add_space(12.0);
                         if let Some(theme) = theme_switch(ui, collapsed, &palette) {
