@@ -1,0 +1,10 @@
+[package]
+name = "pomy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+pomy-core.workspace = true
+pomy-storage.workspace = true
+pomy-platform.workspace = true
