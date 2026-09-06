@@ -26,6 +26,8 @@ pub struct UiState {
     board_composer_open: bool,
     board_name: String,
     task_title: String,
+    task_composer: Option<uuid::Uuid>,
+    focus_task_title: bool,
     board: Option<uuid::Uuid>,
     editor: Option<pomy_core::Task>,
     preferences: Option<pomy_core::Preferences>,

@@ -241,6 +241,66 @@ fn board_creation_dialog_supports_cancel_and_keyboard_submission() {
 }
 
 #[test]
+fn tasks_can_be_added_directly_to_a_column_with_enter_and_cancelled_with_escape() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(pomy::Command::AddBoard("Work".into()), now)
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            move |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, now).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("Add task to In Progress").is_some(),
+        "Each column needs its own task composer"
+    );
+    harness
+        .get_by_label("Add task to In Progress")
+        .scroll_to_me();
+    harness.run();
+    harness.get_by_label("Add task to In Progress").click();
+    harness.run();
+    assert!(harness.get_by_label("Task title").is_focused());
+    harness
+        .get_by_label("Task title")
+        .type_text("Prepare the outline");
+    harness.run();
+    harness.key_press(eframe::egui::Key::Enter);
+    harness.run();
+    let state = Engine::open(&path).unwrap().snapshot().state;
+    let column = state
+        .boards
+        .role_column(state.boards.boards[0].id, pomy_core::ColumnRole::InProgress)
+        .unwrap();
+    assert_eq!(
+        state.boards.tasks_in(column)[0].title,
+        "Prepare the outline"
+    );
+    harness
+        .get_by_label("Task title")
+        .type_text("Do not save this");
+    harness.run();
+    harness.key_press(eframe::egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().1.snapshot().state.boards.tasks.len(), 1);
+    assert!(harness.query_by_label("Task title").is_none());
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
@@ -305,6 +365,8 @@ fn user_can_create_a_board_task_and_focus_it_from_the_board() {
     harness.get_by_label("Board name").type_text("Writing");
     harness.run();
     harness.get_by_label("Create board").click();
+    harness.run();
+    harness.get_by_label("Add task to Todo").click();
     harness.run();
     harness.get_by_label("Task title").focus();
     harness
@@ -671,7 +733,9 @@ fn a_task_can_be_completed_and_archived_using_buttons() {
         .role_column(board, pomy_core::ColumnRole::Done)
         .unwrap();
     assert_eq!(snapshot.state.boards.tasks_in(done).len(), 1);
-    harness.get_by_label("Move / archive").click();
+    harness.get_by_label("Task options").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Task options").click();
     harness.run();
     harness.get_by_label("Archive task").click();
     harness.run();

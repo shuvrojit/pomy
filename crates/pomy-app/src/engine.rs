@@ -44,6 +44,10 @@ pub enum Command {
         board: Uuid,
         title: String,
     },
+    AddTaskToColumn {
+        column: Uuid,
+        title: String,
+    },
     EditTask {
         id: Uuid,
         title: String,
@@ -214,6 +218,18 @@ impl Engine {
             Command::ArchiveTask { id, archived } => self.state.archive_task(id, archived, now)?,
             Command::AddTask { board, title } => {
                 self.state.boards.add_task(board, &title)?;
+            }
+            Command::AddTaskToColumn { column, title } => {
+                let board = self
+                    .state
+                    .boards
+                    .boards
+                    .iter()
+                    .find(|b| !b.archived && b.columns.iter().any(|c| c.id == column))
+                    .ok_or("Column is unavailable")?
+                    .id;
+                let task = self.state.boards.add_task(board, &title)?;
+                self.state.boards.move_task(task, column, usize::MAX)?;
             }
             Command::EditTask {
                 id,

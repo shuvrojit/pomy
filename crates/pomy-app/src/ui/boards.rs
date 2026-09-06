@@ -113,7 +113,8 @@ impl UiState {
         if board.is_some() {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let width = (ui.available_width() - 110.0).max(100.0);
+                let width = (ui.available_width() - 150.0).max(100.0);
+                let previous = self.search.clone();
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.search)
                         .hint_text("Search across boards…")
@@ -121,13 +122,23 @@ impl UiState {
                         .margin(egui::vec2(12.0, 10.0)),
                 );
                 response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search tasks")
+                    let mut info = egui::WidgetInfo::text_edit(
+                        true,
+                        &previous,
+                        &self.search,
+                        "Search across boards…",
+                    );
+                    info.label = Some("Search tasks".into());
+                    info
                 });
                 if ui
                     .add_enabled(!self.search.is_empty(), egui::Button::new("Clear search"))
                     .clicked()
                 {
                     self.search.clear();
+                }
+                if let Some(board) = self.board.and_then(|id| book.board(id)) {
+                    self.board_options(ui, board, commands);
                 }
             });
         }
@@ -153,277 +164,8 @@ impl UiState {
                 });
             return;
         };
-        ui.add_space(12.0);
-        ui.menu_button("Board options", |ui| {
-            if self
-                .board_edit
-                .as_ref()
-                .is_none_or(|(id, _)| *id != board.id)
-            {
-                self.board_edit = Some((board.id, board.name.clone()));
-            }
-            let name = &mut self.board_edit.as_mut().unwrap().1;
-            let label = ui.label("Rename board");
-            ui.text_edit_singleline(name).labelled_by(label.id);
-            if ui.button("Save board name").clicked() {
-                commands.push(Command::RenameBoard {
-                    id: board.id,
-                    name: name.clone(),
-                });
-                ui.close();
-            }
-            let label = ui.label("New column");
-            ui.text_edit_singleline(&mut self.column_name)
-                .labelled_by(label.id);
-            if ui.button("Add column").clicked() {
-                commands.push(Command::AddColumn {
-                    board: board.id,
-                    name: std::mem::take(&mut self.column_name),
-                });
-                ui.close();
-            }
-            if ui.button("Archive board").clicked() {
-                commands.push(Command::ArchiveBoard {
-                    id: board.id,
-                    archived: true,
-                });
-                ui.close();
-            }
-        });
-        ui.horizontal(|ui| {
-            let label = ui.label("Task title");
-            ui.text_edit_singleline(&mut self.task_title)
-                .labelled_by(label.id);
-            if ui
-                .add_enabled(
-                    !self.task_title.trim().is_empty(),
-                    egui::Button::new("Add task"),
-                )
-                .clicked()
-            {
-                commands.push(Command::AddTask {
-                    board: board.id,
-                    title: std::mem::take(&mut self.task_title),
-                });
-            }
-        });
-        ui.separator();
-        egui::ScrollArea::horizontal().show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                for (column_index, column) in board.columns.iter().enumerate() {
-                    ui.push_id(column.id, |ui| {
-                        let (_, dropped) = ui.dnd_drop_zone::<uuid::Uuid, _>(
-                            egui::Frame::group(ui.style()),
-                            |ui| {
-                                ui.set_width(230.0);
-                                ui.vertical(|ui| {
-                                    ui.strong(&column.name);
-                                    ui.menu_button("Column options", |ui| {
-                                        let name = self
-                                            .column_edits
-                                            .entry(column.id)
-                                            .or_insert_with(|| column.name.clone());
-                                        ui.text_edit_singleline(name);
-                                        if ui.button("Rename column").clicked() {
-                                            commands.push(Command::RenameColumn {
-                                                id: column.id,
-                                                name: name.clone(),
-                                            });
-                                            ui.close();
-                                        }
-                                        if ui
-                                            .add_enabled(
-                                                column_index > 0,
-                                                egui::Button::new("Move column left"),
-                                            )
-                                            .clicked()
-                                        {
-                                            commands.push(Command::ReorderColumn {
-                                                board: board.id,
-                                                id: column.id,
-                                                position: column_index - 1,
-                                            });
-                                            ui.close();
-                                        }
-                                        if ui
-                                            .add_enabled(
-                                                column_index + 1 < board.columns.len(),
-                                                egui::Button::new("Move column right"),
-                                            )
-                                            .clicked()
-                                        {
-                                            commands.push(Command::ReorderColumn {
-                                                board: board.id,
-                                                id: column.id,
-                                                position: column_index + 1,
-                                            });
-                                            ui.close();
-                                        }
-                                        if ui
-                                            .add_enabled(
-                                                column.role == pomy_core::ColumnRole::Custom
-                                                    && column.task_ids.is_empty(),
-                                                egui::Button::new("Remove empty column"),
-                                            )
-                                            .clicked()
-                                        {
-                                            commands.push(Command::RemoveColumn(column.id));
-                                            ui.close();
-                                        }
-                                    });
-                                    for task in book.tasks_in(column.id) {
-                                        let response = ui
-                                            .scope(|ui| {
-                                                self.task_card(ui, snapshot, task, commands)
-                                            })
-                                            .response;
-                                        if let Some(source) =
-                                            response.dnd_release_payload::<uuid::Uuid>()
-                                        {
-                                            let mut position = column
-                                                .task_ids
-                                                .iter()
-                                                .position(|id| *id == task.id)
-                                                .unwrap_or(0);
-                                            if column
-                                                .task_ids
-                                                .iter()
-                                                .position(|id| id == source.as_ref())
-                                                .is_some_and(|old| old < position)
-                                            {
-                                                position -= 1;
-                                            }
-                                            commands.push(Command::MoveTask {
-                                                id: *source,
-                                                column: column.id,
-                                                position,
-                                            });
-                                        }
-                                    }
-                                    ui.add_space(40.0);
-                                });
-                            },
-                        );
-                        if let Some(id) = dropped {
-                            commands.push(Command::MoveTask {
-                                id: *id,
-                                column: column.id,
-                                position: usize::MAX,
-                            });
-                        }
-                    });
-                }
-            });
-        });
-    }
-    fn task_card(
-        &mut self,
-        ui: &mut egui::Ui,
-        snapshot: &Snapshot,
-        task: &pomy_core::Task,
-        commands: &mut Vec<Command>,
-    ) {
-        let book = &snapshot.state.boards;
-        ui.push_id(task.id, |ui| {
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.set_width(210.0);
-                ui.dnd_drag_source(egui::Id::new(("task_drag", task.id)), task.id, |ui| {
-                    ui.label(RichText::new(&task.title).strong())
-                        .on_hover_text("Drag the title to move this task");
-                });
-                let actual: u64 = snapshot
-                    .history
-                    .iter()
-                    .map(|s| s.time_for_task(task.id))
-                    .sum::<u64>()
-                    + snapshot
-                        .state
-                        .timer
-                        .session()
-                        .map(|s| s.time_for_task(task.id))
-                        .unwrap_or(0);
-                ui.small(format!(
-                    "{} focused / {} min estimated",
-                    history::duration(actual),
-                    task.estimate_minutes
-                ));
-                ui.horizontal(|ui| {
-                    if ui.small_button("Focus").clicked() {
-                        commands.push(Command::FocusTask(task.id));
-                        self.page = Page::Timer;
-                    }
-                    if ui.small_button("Edit").clicked() {
-                        self.editor = Some(task.clone());
-                    }
-                    if let Some(done) = book.role_column(task.board_id, pomy_core::ColumnRole::Done)
-                        && done != task.column_id
-                        && ui.small_button("Complete").clicked()
-                    {
-                        commands.push(Command::MoveTask {
-                            id: task.id,
-                            column: done,
-                            position: usize::MAX,
-                        });
-                    }
-                });
-                ui.menu_button("Move / archive", |ui| {
-                    let visible = book.tasks_in(task.column_id);
-                    let index = visible.iter().position(|t| t.id == task.id).unwrap_or(0);
-                    for (label, neighbor) in [
-                        (
-                            "Move task up",
-                            index.checked_sub(1).and_then(|i| visible.get(i)),
-                        ),
-                        ("Move task down", visible.get(index + 1)),
-                    ] {
-                        if ui
-                            .add_enabled(neighbor.is_some(), egui::Button::new(label))
-                            .clicked()
-                            && let Some(neighbor) = neighbor
-                        {
-                            let position = book
-                                .board(task.board_id)
-                                .unwrap()
-                                .columns
-                                .iter()
-                                .find(|c| c.id == task.column_id)
-                                .unwrap()
-                                .task_ids
-                                .iter()
-                                .position(|id| *id == neighbor.id)
-                                .unwrap();
-                            commands.push(Command::MoveTask {
-                                id: task.id,
-                                column: task.column_id,
-                                position,
-                            });
-                            ui.close();
-                        }
-                    }
-                    for board in book.boards.iter().filter(|b| !b.archived) {
-                        ui.menu_button(&board.name, |ui| {
-                            for column in &board.columns {
-                                if ui.button(&column.name).clicked() {
-                                    commands.push(Command::MoveTask {
-                                        id: task.id,
-                                        column: column.id,
-                                        position: usize::MAX,
-                                    });
-                                    ui.close();
-                                }
-                            }
-                        });
-                    }
-                    if ui.button("Archive task").clicked() {
-                        commands.push(Command::ArchiveTask {
-                            id: task.id,
-                            archived: true,
-                        });
-                        ui.close();
-                    }
-                });
-            });
-        });
+        ui.add_space(18.0);
+        self.board_lanes(ui, snapshot, board, &colors, commands);
     }
 }
 
@@ -551,4 +293,539 @@ fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
             .corner_radius(8)
             .min_size(egui::vec2(0.0, 36.0)),
     )
+}
+
+impl UiState {
+    fn board_options(
+        &mut self,
+        ui: &mut egui::Ui,
+        board: &pomy_core::Board,
+        commands: &mut Vec<Command>,
+    ) {
+        let response = ui
+            .menu_button("⋯", |ui| {
+                if self
+                    .board_edit
+                    .as_ref()
+                    .is_none_or(|(id, _)| *id != board.id)
+                {
+                    self.board_edit = Some((board.id, board.name.clone()));
+                }
+                let name = &mut self.board_edit.as_mut().unwrap().1;
+                let label = ui.label("Rename board");
+                ui.text_edit_singleline(name).labelled_by(label.id);
+                if ui.button("Save board name").clicked() {
+                    commands.push(Command::RenameBoard {
+                        id: board.id,
+                        name: name.clone(),
+                    });
+                    ui.close();
+                }
+                let label = ui.label("New column");
+                ui.text_edit_singleline(&mut self.column_name)
+                    .labelled_by(label.id);
+                if ui.button("Add column").clicked() {
+                    commands.push(Command::AddColumn {
+                        board: board.id,
+                        name: std::mem::take(&mut self.column_name),
+                    });
+                    ui.close();
+                }
+                if ui.button("Archive board").clicked() {
+                    commands.push(Command::ArchiveBoard {
+                        id: board.id,
+                        archived: true,
+                    });
+                    ui.close();
+                }
+            })
+            .response;
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Board options")
+        });
+        response.on_hover_text("Board options");
+    }
+}
+
+impl UiState {
+    fn column_options(
+        &mut self,
+        ui: &mut egui::Ui,
+        board: &pomy_core::Board,
+        column: &pomy_core::Column,
+        column_index: usize,
+        commands: &mut Vec<Command>,
+    ) {
+        let response = ui
+            .menu_button("⋯", |ui| {
+                let name = self
+                    .column_edits
+                    .entry(column.id)
+                    .or_insert_with(|| column.name.clone());
+                ui.text_edit_singleline(name);
+                if ui.button("Rename column").clicked() {
+                    commands.push(Command::RenameColumn {
+                        id: column.id,
+                        name: name.clone(),
+                    });
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(column_index > 0, egui::Button::new("Move column left"))
+                    .clicked()
+                {
+                    commands.push(Command::ReorderColumn {
+                        board: board.id,
+                        id: column.id,
+                        position: column_index - 1,
+                    });
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(
+                        column_index + 1 < board.columns.len(),
+                        egui::Button::new("Move column right"),
+                    )
+                    .clicked()
+                {
+                    commands.push(Command::ReorderColumn {
+                        board: board.id,
+                        id: column.id,
+                        position: column_index + 1,
+                    });
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(
+                        column.role == pomy_core::ColumnRole::Custom && column.task_ids.is_empty(),
+                        egui::Button::new("Remove empty column"),
+                    )
+                    .clicked()
+                {
+                    commands.push(Command::RemoveColumn(column.id));
+                    ui.close();
+                }
+            })
+            .response;
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                true,
+                format!("Options for {}", column.name),
+            )
+        });
+        response.on_hover_text(format!("Options for {}", column.name));
+    }
+}
+
+impl UiState {
+    fn task_options(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        task: &pomy_core::Task,
+        commands: &mut Vec<Command>,
+    ) {
+        let book = &snapshot.state.boards;
+        let response = ui
+            .menu_button("⋯", |ui| {
+                let visible = book.tasks_in(task.column_id);
+                let index = visible.iter().position(|t| t.id == task.id).unwrap_or(0);
+                for (label, neighbor) in [
+                    (
+                        "Move task up",
+                        index.checked_sub(1).and_then(|i| visible.get(i)),
+                    ),
+                    ("Move task down", visible.get(index + 1)),
+                ] {
+                    if ui
+                        .add_enabled(neighbor.is_some(), egui::Button::new(label))
+                        .clicked()
+                        && let Some(neighbor) = neighbor
+                    {
+                        let position = book
+                            .board(task.board_id)
+                            .unwrap()
+                            .columns
+                            .iter()
+                            .find(|c| c.id == task.column_id)
+                            .unwrap()
+                            .task_ids
+                            .iter()
+                            .position(|id| *id == neighbor.id)
+                            .unwrap();
+                        commands.push(Command::MoveTask {
+                            id: task.id,
+                            column: task.column_id,
+                            position,
+                        });
+                        ui.close();
+                    }
+                }
+                for board in book.boards.iter().filter(|b| !b.archived) {
+                    ui.menu_button(&board.name, |ui| {
+                        for column in &board.columns {
+                            if ui.button(&column.name).clicked() {
+                                commands.push(Command::MoveTask {
+                                    id: task.id,
+                                    column: column.id,
+                                    position: usize::MAX,
+                                });
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                if ui.button("Archive task").clicked() {
+                    commands.push(Command::ArchiveTask {
+                        id: task.id,
+                        archived: true,
+                    });
+                    ui.close();
+                }
+            })
+            .response;
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Task options")
+        });
+        response.on_hover_text("Task options");
+    }
+}
+
+impl UiState {
+    fn board_lanes(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        board: &pomy_core::Board,
+        colors: &BoardColors,
+        commands: &mut Vec<Command>,
+    ) {
+        let book = &snapshot.state.boards;
+        let gap = 16.0;
+        let count = board.columns.len().max(1) as f32;
+        let lane_width = ((ui.available_width() - gap * (count - 1.0)) / count).max(252.0);
+        let lane_height = (ui.clip_rect().bottom() - ui.cursor().top() - 20.0).max(270.0);
+        egui::ScrollArea::horizontal()
+            .id_salt("board_lanes")
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.horizontal_top(|ui| {
+                    for (column_index, column) in board.columns.iter().enumerate() {
+                        ui.push_id(column.id, |ui| {
+                            let frame = egui::Frame::new()
+                                .fill(colors.surface)
+                                .stroke(egui::Stroke::new(1.0, colors.border))
+                                .corner_radius(12)
+                                .inner_margin(12);
+                            let (_, dropped) = ui.dnd_drop_zone::<uuid::Uuid, _>(frame, |ui| {
+                                ui.set_width(lane_width - 26.0);
+                                ui.set_min_height(lane_height - 26.0);
+                                ui.spacing_mut().item_spacing = egui::vec2(8.0, 12.0);
+                                let tasks = book.tasks_in(column.id);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
+                                    let width = (ui.available_width() - 66.0).max(70.0);
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(width, 28.0),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            let (dot, _) = ui.allocate_exact_size(
+                                                egui::vec2(8.0, 8.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().circle_filled(
+                                                dot.center(),
+                                                4.0,
+                                                column_color(column.role),
+                                            );
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(&column.name).size(13.0).strong(),
+                                                )
+                                                .truncate(),
+                                            )
+                                            .on_hover_text(&column.name);
+                                        },
+                                    );
+                                    ui.label(
+                                        RichText::new(tasks.len().to_string())
+                                            .size(12.0)
+                                            .color(colors.muted),
+                                    );
+                                    self.column_options(ui, board, column, column_index, commands);
+                                });
+                                if tasks.is_empty() && self.task_composer != Some(column.id) {
+                                    egui::Frame::new()
+                                        .inner_margin(egui::Margin {
+                                            left: 8,
+                                            right: 8,
+                                            top: 28,
+                                            bottom: 24,
+                                        })
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            ui.label(
+                                                RichText::new(match column.role {
+                                                    pomy_core::ColumnRole::Todo => {
+                                                        "What would you like to work on?"
+                                                    }
+                                                    pomy_core::ColumnRole::InProgress => {
+                                                        "One task at a time."
+                                                    }
+                                                    pomy_core::ColumnRole::Done => {
+                                                        "Small wins will collect here."
+                                                    }
+                                                    pomy_core::ColumnRole::Custom => {
+                                                        "Room for the next step."
+                                                    }
+                                                })
+                                                .size(12.0)
+                                                .color(colors.muted),
+                                            );
+                                        });
+                                }
+                                for task in tasks {
+                                    let response = self.task_card(ui, snapshot, task, commands);
+                                    if let Some(source) =
+                                        response.dnd_release_payload::<uuid::Uuid>()
+                                    {
+                                        let mut position = column
+                                            .task_ids
+                                            .iter()
+                                            .position(|id| *id == task.id)
+                                            .unwrap_or(0);
+                                        if column
+                                            .task_ids
+                                            .iter()
+                                            .position(|id| id == source.as_ref())
+                                            .is_some_and(|old| old < position)
+                                        {
+                                            position -= 1;
+                                        }
+                                        commands.push(Command::MoveTask {
+                                            id: *source,
+                                            column: column.id,
+                                            position,
+                                        });
+                                    }
+                                }
+                                self.column_composer(ui, column, colors, commands);
+                            });
+                            if let Some(id) = dropped {
+                                commands.push(Command::MoveTask {
+                                    id: *id,
+                                    column: column.id,
+                                    position: usize::MAX,
+                                });
+                            }
+                        });
+                    }
+                });
+            });
+    }
+
+    fn column_composer(
+        &mut self,
+        ui: &mut egui::Ui,
+        column: &pomy_core::Column,
+        colors: &BoardColors,
+        commands: &mut Vec<Command>,
+    ) {
+        if self.task_composer != Some(column.id) {
+            let response = ui.add_sized(
+                [ui.available_width(), 34.0],
+                egui::Button::new(RichText::new("+  Add task").color(colors.muted)).frame(false),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    true,
+                    format!("Add task to {}", column.name),
+                )
+            });
+            if response.clicked() {
+                self.task_composer = Some(column.id);
+                self.task_title.clear();
+                self.focus_task_title = true;
+            }
+            return;
+        }
+        egui::Frame::new()
+            .fill(colors.card)
+            .stroke(egui::Stroke::new(1.0, BLUE))
+            .corner_radius(10)
+            .inner_margin(10)
+            .show(ui, |ui| {
+                let label = ui.label(RichText::new("Task title").size(11.0).color(colors.muted));
+                let title = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.task_title)
+                            .id(egui::Id::new(("new_task_title", column.id)))
+                            .hint_text("What needs to get done?")
+                            .desired_width(f32::INFINITY)
+                            .margin(egui::vec2(8.0, 10.0)),
+                    )
+                    .labelled_by(label.id);
+                if std::mem::take(&mut self.focus_task_title) {
+                    title.request_focus();
+                    title.scroll_to_me(None);
+                }
+                let editing = title.has_focus() || title.lost_focus();
+                let enter = editing && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let escape = editing && ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let valid = !self.task_title.trim().is_empty();
+                if enter && !valid {
+                    title.request_focus();
+                }
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(valid, |ui| {
+                        if valid && (primary_button(ui, "Add task").clicked() || enter) {
+                            commands.push(Command::AddTaskToColumn {
+                                column: column.id,
+                                title: std::mem::take(&mut self.task_title),
+                            });
+                            self.focus_task_title = true;
+                        }
+                    });
+                    if ui.button("Cancel").clicked() || escape {
+                        self.task_composer = None;
+                        self.task_title.clear();
+                    }
+                });
+            });
+    }
+
+    fn task_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        task: &pomy_core::Task,
+        commands: &mut Vec<Command>,
+    ) -> egui::Response {
+        let colors = BoardColors::new(ui.visuals().dark_mode);
+        let focused = snapshot
+            .state
+            .timer
+            .selected_target()
+            .is_some_and(|t| t.task_id == Some(task.id));
+        ui.push_id(task.id, |ui| {
+            egui::Frame::new()
+                .fill(colors.card)
+                .stroke(egui::Stroke::new(
+                    1.0,
+                    if focused { BLUE } else { colors.border },
+                ))
+                .corner_radius(10)
+                .inner_margin(12)
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 10.0);
+                    ui.horizontal_top(|ui| {
+                        let title_width = (ui.available_width() - 32.0).max(80.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(title_width, 20.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.dnd_drag_source(
+                                    egui::Id::new(("task_drag", task.id)),
+                                    task.id,
+                                    |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&task.title).size(14.0).strong(),
+                                            )
+                                            .wrap(),
+                                        )
+                                        .on_hover_text("Drag the title to move this task");
+                                    },
+                                );
+                            },
+                        );
+                        ui.scope(|ui| {
+                            ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
+                            self.task_options(ui, snapshot, task, commands);
+                        });
+                    });
+                    if !task.description.trim().is_empty() {
+                        let line = task
+                            .description
+                            .lines()
+                            .find(|line| !line.trim().is_empty())
+                            .unwrap_or_default();
+                        let mut preview: String = line.chars().take(100).collect();
+                        if line.chars().count() > 100 {
+                            preview.push('…');
+                        }
+                        ui.label(RichText::new(preview).size(12.0).color(colors.muted));
+                    }
+                    let actual: u64 = snapshot
+                        .history
+                        .iter()
+                        .map(|s| s.time_for_task(task.id))
+                        .sum::<u64>()
+                        + snapshot
+                            .state
+                            .timer
+                            .session()
+                            .map(|s| s.time_for_task(task.id))
+                            .unwrap_or(0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(format!("{} min estimate", task.estimate_minutes))
+                                .size(11.0)
+                                .color(colors.muted),
+                        );
+                        ui.label(
+                            RichText::new(format!("{} focused", history::duration(actual)))
+                                .size(11.0)
+                                .color(if focused { BLUE } else { colors.muted }),
+                        );
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().button_padding = egui::vec2(8.0, 5.0);
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Focus").size(12.0).color(Color32::WHITE),
+                                )
+                                .fill(BLUE),
+                            )
+                            .clicked()
+                        {
+                            commands.push(Command::FocusTask(task.id));
+                            self.page = Page::Timer;
+                        }
+                        if ui.button(RichText::new("Edit").size(12.0)).clicked() {
+                            self.editor = Some(task.clone());
+                        }
+                        if let Some(done) = snapshot
+                            .state
+                            .boards
+                            .role_column(task.board_id, pomy_core::ColumnRole::Done)
+                            && done != task.column_id
+                            && ui.button(RichText::new("Complete").size(12.0)).clicked()
+                        {
+                            commands.push(Command::MoveTask {
+                                id: task.id,
+                                column: done,
+                                position: usize::MAX,
+                            });
+                        }
+                    });
+                })
+                .response
+        })
+        .inner
+    }
+}
+
+fn column_color(role: pomy_core::ColumnRole) -> Color32 {
+    match role {
+        pomy_core::ColumnRole::Todo => Color32::from_rgb(148, 155, 169),
+        pomy_core::ColumnRole::InProgress => BLUE,
+        pomy_core::ColumnRole::Done => Color32::from_rgb(62, 179, 130),
+        pomy_core::ColumnRole::Custom => Color32::from_rgb(167, 126, 224),
+    }
 }
