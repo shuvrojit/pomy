@@ -12,6 +12,28 @@ pub enum Command {
     Pause,
     Finish,
     AddBoard(String),
+    RenameBoard {
+        id: Uuid,
+        name: String,
+    },
+    AddColumn {
+        board: Uuid,
+        name: String,
+    },
+    RenameColumn {
+        id: Uuid,
+        name: String,
+    },
+    ReorderColumn {
+        board: Uuid,
+        id: Uuid,
+        position: usize,
+    },
+    RemoveColumn(Uuid),
+    ArchiveTask {
+        id: Uuid,
+        archived: bool,
+    },
     AddTask {
         board: Uuid,
         title: String,
@@ -106,6 +128,29 @@ impl Engine {
             Command::AddBoard(name) => {
                 self.state.boards.add_board(&name)?;
             }
+            Command::RenameBoard { id, name } => {
+                if name.trim().is_empty() {
+                    return Err("A board name is required".into());
+                }
+                self.state
+                    .boards
+                    .boards
+                    .iter_mut()
+                    .find(|b| b.id == id)
+                    .ok_or("Board is unavailable")?
+                    .name = name.trim().into();
+            }
+            Command::AddColumn { board, name } => {
+                self.state.boards.add_column(board, &name)?;
+            }
+            Command::RenameColumn { id, name } => self.state.boards.rename_column(id, &name)?,
+            Command::ReorderColumn {
+                board,
+                id,
+                position,
+            } => self.state.boards.reorder_column(board, id, position)?,
+            Command::RemoveColumn(id) => self.state.boards.remove_column(id)?,
+            Command::ArchiveTask { id, archived } => self.state.archive_task(id, archived, now)?,
             Command::AddTask { board, title } => {
                 self.state.boards.add_task(board, &title)?;
             }

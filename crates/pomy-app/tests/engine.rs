@@ -132,3 +132,83 @@ fn board_commands_keep_task_accounting_and_edits_durable() {
     assert_eq!(task.description, "**Ship** the guide");
     assert_eq!(task.estimate_minutes, 50);
 }
+
+#[test]
+fn customize_columns_and_archive_tasks_without_losing_history() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    engine
+        .dispatch(Command::AddBoard("Old".into()), at(0))
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            Command::RenameBoard {
+                id: board,
+                name: "Research".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            Command::AddColumn {
+                board,
+                name: "Review".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    let column = engine.snapshot().state.boards.boards[0].columns[3].id;
+    engine
+        .dispatch(
+            Command::RenameColumn {
+                id: column,
+                name: "Feedback".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            Command::ReorderColumn {
+                board,
+                id: column,
+                position: 1,
+            },
+            at(0),
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: "Read paper".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    let task = *engine.snapshot().state.boards.tasks.keys().next().unwrap();
+    engine.dispatch(Command::FocusTask(task), at(0)).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    engine
+        .dispatch(
+            Command::ArchiveTask {
+                id: task,
+                archived: true,
+            },
+            at(2),
+        )
+        .unwrap();
+    engine.dispatch(Command::Finish, at(3)).unwrap();
+    engine
+        .dispatch(Command::RemoveColumn(column), at(3))
+        .unwrap();
+    let restored = Engine::open(path).unwrap().snapshot();
+    assert_eq!(restored.state.boards.boards[0].name, "Research");
+    assert_eq!(restored.state.boards.boards[0].columns.len(), 3);
+    assert!(restored.state.boards.search("paper").is_empty());
+    assert_eq!(restored.history[0].time_for_task(task), 2_000);
+    assert_eq!(restored.history[0].unassigned_ms(), 1_000);
+}
