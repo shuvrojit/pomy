@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Stamp {
@@ -11,6 +12,31 @@ pub enum Phase {
     Ready,
     Running,
     Paused,
+    Completed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mode {
+    Focus,
+    ShortBreak,
+    LongBreak,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SessionOutcome {
+    InProgress,
+    Completed,
+    Partial,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Session {
+    pub id: Uuid,
+    pub mode: Mode,
+    pub started_at_ms: i64,
+    pub ended_at_ms: Option<i64>,
+    pub duration_ms: u64,
+    pub outcome: SessionOutcome,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,11 +52,19 @@ pub enum PauseReason {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TimerSettings {
     pub focus_minutes: u32,
+    pub short_break_minutes: u32,
+    pub long_break_minutes: u32,
+    pub long_break_every: u32,
 }
 
 impl Default for TimerSettings {
     fn default() -> Self {
-        Self { focus_minutes: 25 }
+        Self {
+            focus_minutes: 25,
+            short_break_minutes: 5,
+            long_break_minutes: 15,
+            long_break_every: 4,
+        }
     }
 }
 
@@ -41,6 +75,10 @@ pub struct Timer {
     remaining_ms: u64,
     last: Option<Stamp>,
     pause_reason: Option<PauseReason>,
+    mode: Mode,
+    session: Option<Session>,
+    finished: Vec<Session>,
+    completed_focuses: u32,
 }
 
 impl Timer {
@@ -51,10 +89,59 @@ impl Timer {
             phase: Phase::Ready,
             last: None,
             pause_reason: None,
+            mode: Mode::Focus,
+            session: None,
+            finished: Vec::new(),
+            completed_focuses: 0,
         }
     }
     pub fn phase(&self) -> Phase {
         self.phase
+    }
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
+    pub fn settings(&self) -> &TimerSettings {
+        &self.settings
+    }
+    pub fn completed_focuses(&self) -> u32 {
+        self.completed_focuses
+    }
+    pub fn take_finished(&mut self) -> Vec<Session> {
+        std::mem::take(&mut self.finished)
+    }
+    pub fn next_mode(&self) -> Mode {
+        match self.mode {
+            Mode::Focus
+                if self.completed_focuses > 0
+                    && self
+                        .completed_focuses
+                        .is_multiple_of(self.settings.long_break_every.max(1)) =>
+            {
+                Mode::LongBreak
+            }
+            Mode::Focus => Mode::ShortBreak,
+            _ => Mode::Focus,
+        }
+    }
+    fn duration(&self) -> u64 {
+        u64::from(match self.mode {
+            Mode::Focus => self.settings.focus_minutes,
+            Mode::ShortBreak => self.settings.short_break_minutes,
+            Mode::LongBreak => self.settings.long_break_minutes,
+        }) * 60_000
+    }
+    pub fn next_phase(&mut self) -> Result<(), String> {
+        if self.phase != Phase::Completed {
+            return Err("Finish the current phase first".into());
+        }
+        self.mode = self.next_mode();
+        self.phase = Phase::Ready;
+        self.remaining_ms = self.duration();
+        Ok(())
     }
     pub fn remaining_ms(&self) -> u64 {
         self.remaining_ms
@@ -91,6 +178,14 @@ impl Timer {
         }
         self.phase = Phase::Running;
         self.last = Some(now);
+        self.session = Some(Session {
+            id: Uuid::new_v4(),
+            mode: self.mode,
+            started_at_ms: now.unix_ms,
+            ended_at_ms: None,
+            duration_ms: 0,
+            outcome: SessionOutcome::InProgress,
+        });
         Ok(())
     }
     pub fn tick(&mut self, now: Stamp) {
@@ -103,9 +198,22 @@ impl Timer {
                     self.pause_reason = Some(PauseReason::SystemInterruption);
                     return;
                 }
-                self.remaining_ms = self
-                    .remaining_ms
-                    .saturating_sub(now.monotonic_ms.saturating_sub(last.monotonic_ms));
+                let elapsed = (now.monotonic_ms - last.monotonic_ms).min(self.remaining_ms);
+                self.remaining_ms -= elapsed;
+                if let Some(session) = self.session.as_mut() {
+                    session.duration_ms += elapsed;
+                }
+                if self.remaining_ms == 0 {
+                    if let Some(mut session) = self.session.take() {
+                        session.ended_at_ms = Some(last.unix_ms + elapsed as i64);
+                        session.outcome = SessionOutcome::Completed;
+                        self.finished.push(session);
+                    }
+                    if self.mode == Mode::Focus {
+                        self.completed_focuses += 1;
+                    }
+                    self.phase = Phase::Completed;
+                }
             }
             self.last = Some(now);
         }

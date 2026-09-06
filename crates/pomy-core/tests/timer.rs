@@ -53,3 +53,46 @@ fn missed_sleep_pauses_before_expiring_and_recovery_never_counts_offline_time() 
         (Phase::Paused, 1_499_000)
     );
 }
+
+#[test]
+fn four_completed_focus_sessions_lead_to_a_long_break_and_are_emitted_once() {
+    use pomy_core::{Mode, SessionOutcome};
+    let mut timer = Timer::new(TimerSettings {
+        focus_minutes: 1,
+        short_break_minutes: 1,
+        ..Default::default()
+    });
+    let mut seconds = 0;
+    for cycle in 1..=4 {
+        timer.start(at(seconds)).unwrap();
+        for _ in 0..60 {
+            seconds += 1;
+            timer.tick(at(seconds));
+        }
+        let records = timer.take_finished();
+        assert_eq!(records.len(), 1);
+        assert_eq!(
+            (records[0].mode, records[0].duration_ms, records[0].outcome),
+            (Mode::Focus, 60_000, SessionOutcome::Completed)
+        );
+        assert!(timer.take_finished().is_empty());
+        timer.next_phase().unwrap();
+        assert_eq!(
+            timer.mode(),
+            if cycle == 4 {
+                Mode::LongBreak
+            } else {
+                Mode::ShortBreak
+            }
+        );
+        if cycle < 4 {
+            timer.start(at(seconds)).unwrap();
+            for _ in 0..60 {
+                seconds += 1;
+                timer.tick(at(seconds));
+            }
+            timer.take_finished();
+            timer.next_phase().unwrap();
+        }
+    }
+}
