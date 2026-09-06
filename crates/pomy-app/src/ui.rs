@@ -4,7 +4,7 @@ use pomy_core::{Mode, Phase, Theme};
 mod history;
 mod settings;
 
-const ACCENT: Color32 = Color32::from_rgb(205, 89, 61);
+const ACCENT: Color32 = Color32::from_rgb(190, 76, 49);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -254,6 +254,19 @@ impl UiState {
             _ => "A moment to recharge.",
         });
         ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            for mode in [Mode::Focus, Mode::ShortBreak, Mode::LongBreak] {
+                if ui
+                    .add_enabled(
+                        !matches!(timer.phase(), Phase::Running | Phase::Paused),
+                        egui::Button::new(mode_name(mode)).selected(timer.mode() == mode),
+                    )
+                    .clicked()
+                {
+                    commands.push(Command::Mode(mode));
+                }
+            }
+        });
         let task = timer
             .selected_target()
             .and_then(|target| target.task_id)
@@ -262,6 +275,9 @@ impl UiState {
             task.map(|t| t.title.as_str())
                 .unwrap_or("Unassigned focus · choose a task from Boards"),
         );
+        if task.is_some() && ui.small_button("Continue unassigned").clicked() {
+            commands.push(Command::Unassign);
+        }
         ui.add_space(8.0);
         ui.vertical_centered(|ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(270.0, 240.0), egui::Sense::hover());
@@ -304,6 +320,8 @@ impl UiState {
                 ),
                 egui::Label::new(RichText::new(mode_name(timer.mode())).small().weak()),
             );
+            ui.advance_cursor_after_rect(rect);
+            ui.add_space(12.0);
             let label = match timer.phase() {
                 Phase::Running => "Pause",
                 Phase::Paused => "Resume",
@@ -335,10 +353,12 @@ impl UiState {
             if let Some(reason) = timer.pause_reason() {
                 ui.label(RichText::new(format!("Paused · {reason:?}")).small().weak());
             }
-            if matches!(timer.phase(), Phase::Running | Phase::Paused)
-                && ui.button("Finish early").clicked()
-            {
-                commands.push(Command::Finish);
+            if matches!(timer.phase(), Phase::Running | Phase::Paused) {
+                ui.horizontal(|ui| {
+                    for minutes in [5, 10] { if ui.button(format!("+{minutes} min")).clicked() { commands.push(Command::Extend(minutes)); } }
+                    if ui.button("Finish early").clicked() { commands.push(Command::Finish); }
+                    if ui.button("Discard session").clicked() { self.confirmation = Some(("Discard this session and its unsaved focus time? Previously completed sessions will remain.".into(), Command::Discard)); }
+                });
             }
             if timer.phase() == Phase::Completed {
                 ui.label("Session saved. Your next phase is ready.");
@@ -346,7 +366,7 @@ impl UiState {
             ui.add_space(18.0);
             ui.label(
                 RichText::new(format!(
-                    "{} completed focus sessions in this cycle history",
+                    "Completed focus sessions: {}",
                     timer.completed_focuses()
                 ))
                 .small()

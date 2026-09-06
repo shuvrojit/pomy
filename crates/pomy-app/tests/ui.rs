@@ -249,3 +249,46 @@ fn deleting_data_requires_a_second_explicit_confirmation() {
     harness.run();
     assert!(harness.state().1.snapshot().state.boards.boards.is_empty());
 }
+
+#[test]
+fn timer_can_be_extended_and_discarded_with_confirmation() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let mut harness = Harness::new_ui_state(
+        |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state
+                    .1
+                    .dispatch(
+                        command,
+                        Stamp {
+                            monotonic_ms: 0,
+                            unix_ms: 0,
+                        },
+                    )
+                    .unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Start focus").click();
+    harness.run();
+    harness.get_by_label("+5 min").click();
+    harness.run();
+    assert_eq!(
+        harness.state().1.snapshot().state.timer.remaining_ms(),
+        1_800_000
+    );
+    harness.get_by_label("Discard session").click();
+    harness.run();
+    assert_eq!(
+        harness.state().1.snapshot().state.timer.phase(),
+        Phase::Running
+    );
+    harness.get_by_label("Confirm deletion").click();
+    harness.run();
+    assert_eq!(
+        harness.state().1.snapshot().state.timer.phase(),
+        Phase::Ready
+    );
+}
