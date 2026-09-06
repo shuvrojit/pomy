@@ -4,6 +4,7 @@ use pomy_core::{
 use pomy_platform::{Capabilities, PlatformSample};
 use pomy_storage::Store;
 use std::{path::Path, sync::Arc};
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub enum Command {
@@ -11,6 +12,26 @@ pub enum Command {
     Pause,
     Finish,
     AddBoard(String),
+    AddTask {
+        board: Uuid,
+        title: String,
+    },
+    EditTask {
+        id: Uuid,
+        title: String,
+        description: String,
+        estimate: u32,
+    },
+    FocusTask(Uuid),
+    MoveTask {
+        id: Uuid,
+        column: Uuid,
+        position: usize,
+    },
+    ArchiveBoard {
+        id: Uuid,
+        archived: bool,
+    },
     ConfigureTimer(TimerSettings),
     RetrySave,
 }
@@ -84,6 +105,36 @@ impl Engine {
             Command::Finish => self.state.timer.finish_early(now)?,
             Command::AddBoard(name) => {
                 self.state.boards.add_board(&name)?;
+            }
+            Command::AddTask { board, title } => {
+                self.state.boards.add_task(board, &title)?;
+            }
+            Command::EditTask {
+                id,
+                title,
+                description,
+                estimate,
+            } => self
+                .state
+                .boards
+                .edit_task(id, &title, &description, estimate)?,
+            Command::FocusTask(id) => self.state.focus_task(id, now)?,
+            Command::MoveTask {
+                id,
+                column,
+                position,
+            } => self.state.move_task(id, column, position, now)?,
+            Command::ArchiveBoard { id, archived } => {
+                self.state.boards.archive_board(id, archived)?;
+                if archived
+                    && self
+                        .state
+                        .timer
+                        .selected_target()
+                        .is_some_and(|t| t.board_id == id)
+                {
+                    self.state.timer.select_target(None, now);
+                }
             }
             Command::ConfigureTimer(settings) => self.state.timer.configure(settings)?,
             Command::RetrySave => {}

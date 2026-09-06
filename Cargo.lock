@@ -2506,6 +2506,7 @@ dependencies = [
  "pomy-core",
  "serde",
  "serde_json",
+ "tempfile",
  "windows",
  "x11rb",
  "zbus",

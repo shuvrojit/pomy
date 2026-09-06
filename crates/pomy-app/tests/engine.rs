@@ -62,3 +62,73 @@ fn background_ticks_checkpoint_and_finalize_sessions_before_any_ui_acknowledgeme
     assert!(recovered.take_completions().is_empty());
     assert_eq!(Engine::open(&path).unwrap().snapshot().history.len(), 1);
 }
+
+#[test]
+fn board_commands_keep_task_accounting_and_edits_durable() {
+    use pomy_core::ColumnRole;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    engine
+        .dispatch(Command::AddBoard("Work".into()), at(0))
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: "Draft".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    let task = *engine.snapshot().state.boards.tasks.keys().next().unwrap();
+    engine
+        .dispatch(
+            Command::EditTask {
+                id: task,
+                title: "Publish".into(),
+                description: "**Ship** the guide".into(),
+                estimate: 50,
+            },
+            at(0),
+        )
+        .unwrap();
+    engine.dispatch(Command::FocusTask(task), at(0)).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    let done = engine
+        .snapshot()
+        .state
+        .boards
+        .role_column(board, ColumnRole::Done)
+        .unwrap();
+    engine
+        .dispatch(
+            Command::MoveTask {
+                id: task,
+                column: done,
+                position: 0,
+            },
+            at(3),
+        )
+        .unwrap();
+    engine.dispatch(Command::Finish, at(5)).unwrap();
+    engine
+        .dispatch(
+            Command::ArchiveBoard {
+                id: board,
+                archived: true,
+            },
+            at(5),
+        )
+        .unwrap();
+    let restored = Engine::open(&path).unwrap().snapshot();
+    assert_eq!(restored.history[0].time_for_task(task), 3_000);
+    assert_eq!(restored.history[0].unassigned_ms(), 2_000);
+    assert!(restored.state.timer.selected_target().is_none());
+    assert!(restored.state.boards.boards[0].archived);
+    let task = restored.state.boards.task(task).unwrap();
+    assert_eq!(task.title, "Publish");
+    assert_eq!(task.description, "**Ship** the guide");
+    assert_eq!(task.estimate_minutes, 50);
+}
