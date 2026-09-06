@@ -1,0 +1,101 @@
+use crate::{AppState, ColumnRole, FocusTarget, Mode, Session};
+use std::collections::HashSet;
+
+impl AppState {
+    pub fn validate(&self) -> Result<(), String> {
+        self.preferences.validate()?;
+        self.timer.settings().validate()?;
+        let mut ids = HashSet::new();
+        let mut placed = HashSet::new();
+        for board in &self.boards.boards {
+            if board.name.trim().is_empty() || !ids.insert(board.id) {
+                return Err("Invalid or duplicate board".into());
+            }
+            for role in [ColumnRole::Todo, ColumnRole::InProgress, ColumnRole::Done] {
+                if board.columns.iter().filter(|c| c.role == role).count() != 1 {
+                    return Err("Each board needs one Todo, In Progress, and Done column".into());
+                }
+            }
+            for column in &board.columns {
+                if column.name.trim().is_empty() || !ids.insert(column.id) {
+                    return Err("Invalid or duplicate column".into());
+                }
+                for id in &column.task_ids {
+                    let task = self.boards.task(*id).ok_or("Missing task")?;
+                    if !placed.insert(*id)
+                        || task.id != *id
+                        || task.board_id != board.id
+                        || task.column_id != column.id
+                        || task.title.trim().is_empty()
+                    {
+                        return Err("Invalid task placement".into());
+                    }
+                }
+            }
+        }
+        if placed.len() != self.boards.tasks.len() {
+            return Err("Some tasks are missing their columns".into());
+        }
+        for rule in &self.preferences.distraction_rules {
+            if rule
+                .board_id
+                .is_some_and(|id| self.boards.board(id).is_none())
+            {
+                return Err("A distraction rule refers to a missing board".into());
+            }
+        }
+        if let Some(target) = self.timer.selected_target() {
+            self.validate_target(target)?;
+        }
+        if let Some(session) = self.timer.session() {
+            self.validate_session(session)?;
+        }
+        Ok(())
+    }
+    pub fn validate_target(&self, target: &FocusTarget) -> Result<(), String> {
+        if self.boards.board(target.board_id).is_none()
+            || target
+                .task_id
+                .is_some_and(|id| self.boards.task(id).is_none())
+        {
+            return Err("Time refers to a missing board or task".into());
+        }
+        Ok(())
+    }
+    pub fn validate_session(&self, session: &Session) -> Result<(), String> {
+        let mut offset = 0_u64;
+        for allocation in &session.allocations {
+            if allocation.offset_ms != offset || allocation.duration_ms == 0 {
+                return Err("Invalid task time interval".into());
+            }
+            offset = offset
+                .checked_add(allocation.duration_ms)
+                .ok_or("Task duration overflow")?;
+            if let Some(target) = &allocation.target {
+                self.validate_target(target)?;
+            }
+        }
+        if (session.mode == Mode::Focus && offset != session.duration_ms)
+            || (session.mode != Mode::Focus && offset != 0)
+        {
+            return Err("Task intervals do not match the session".into());
+        }
+        let mut end = 0;
+        for interval in &session.activities {
+            if interval.offset_ms < end || interval.duration_ms == 0 {
+                return Err("Overlapping activity intervals".into());
+            }
+            end = interval
+                .offset_ms
+                .checked_add(interval.duration_ms)
+                .ok_or("Activity duration overflow")?;
+            if end > session.duration_ms {
+                return Err("Activity extends past its session".into());
+            }
+            if let Some(target) = &interval.target {
+                self.validate_target(target)?;
+            }
+        }
+        Ok(())
+    }
+}

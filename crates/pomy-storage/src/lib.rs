@@ -1,7 +1,11 @@
 //! Transactional local persistence.
-use pomy_core::{AppState, Session};
+use pomy_core::{AppState, Phase, Session, SessionOutcome};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -11,17 +15,31 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Invalid(String),
+    #[error("File error: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct Store {
     connection: Connection,
+    path: PathBuf,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Backup {
+    version: u32,
+    state: AppState,
+    sessions: Vec<Session>,
+}
+
+pub struct RestoreResult {
+    pub previous_backup: PathBuf,
 }
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let connection = Connection::open(path)?;
+        let connection = Connection::open(&path)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.execute_batch(
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
@@ -40,7 +58,10 @@ impl Store {
                 PRAGMA user_version = 1;
                 COMMIT;")?;
         }
-        Ok(Self { connection })
+        Ok(Self {
+            connection,
+            path: path.as_ref().to_path_buf(),
+        })
     }
     pub fn load(&self) -> Result<AppState> {
         let payload: Option<String> = self
@@ -54,6 +75,10 @@ impl Store {
             .unwrap_or_else(|| Ok(AppState::default()))
     }
     pub fn commit(&mut self, state: &AppState, finished: &[Session]) -> Result<()> {
+        state.validate().map_err(Error::Invalid)?;
+        for session in finished {
+            state.validate_session(session).map_err(Error::Invalid)?;
+        }
         let state_json = serde_json::to_string(state)?;
         let transaction = self.connection.transaction()?;
         transaction.execute("INSERT INTO app_state VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload", [&state_json])?;
@@ -70,5 +95,65 @@ impl Store {
             .prepare("SELECT payload FROM sessions ORDER BY started_at_ms DESC, id")?;
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
         rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+    pub fn export_json(&self) -> Result<String> {
+        Ok(serde_json::to_string_pretty(&Backup {
+            version: 1,
+            state: self.load()?,
+            sessions: self.sessions()?,
+        })?)
+    }
+    pub fn restore_json(&mut self, json: &str) -> Result<RestoreResult> {
+        if matches!(self.load()?.timer.phase(), Phase::Running | Phase::Paused) {
+            return Err(Error::Invalid(
+                "Stop the timer before restoring a backup".into(),
+            ));
+        }
+        let mut backup: Backup = serde_json::from_str(json)?;
+        if backup.version != 1 {
+            return Err(Error::Invalid("Unsupported backup version".into()));
+        }
+        backup.state.validate().map_err(Error::Invalid)?;
+        let mut ids = std::collections::HashSet::new();
+        for session in &backup.sessions {
+            if !ids.insert(session.id)
+                || session.outcome == SessionOutcome::InProgress
+                || session.ended_at_ms.is_none()
+            {
+                return Err(Error::Invalid(
+                    "Invalid or duplicate historical session".into(),
+                ));
+            }
+            backup
+                .state
+                .validate_session(session)
+                .map_err(Error::Invalid)?;
+        }
+        backup.state.timer.recover();
+        let previous_backup = self
+            .path
+            .with_extension(format!("before-restore-{}.json", uuid::Uuid::new_v4()));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&previous_backup)?;
+        file.write_all(self.export_json()?.as_bytes())?;
+        file.sync_all()?;
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM sessions", [])?;
+        transaction.execute("INSERT INTO app_state VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload", [serde_json::to_string(&backup.state)?])?;
+        for session in backup.sessions {
+            transaction.execute(
+                "INSERT INTO sessions VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    session.id.to_string(),
+                    session.started_at_ms,
+                    format!("{:?}", session.mode),
+                    serde_json::to_string(&session)?
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(RestoreResult { previous_backup })
     }
 }
