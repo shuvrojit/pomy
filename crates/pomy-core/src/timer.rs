@@ -300,6 +300,7 @@ impl Timer {
             return Err("Timer is already running".into());
         }
         self.phase = Phase::Running;
+        self.observation = Activity::Unknown("Waiting for an activity observation".into());
         self.last = Some(now);
         self.session = Some(Session {
             id: Uuid::new_v4(),

@@ -207,3 +207,26 @@ fn finishing_at_expiry_does_not_finish_the_automatically_started_break() {
     );
     assert_eq!(timer.take_finished().len(), 1);
 }
+
+#[test]
+fn a_new_session_never_inherits_the_previous_sessions_activity() {
+    use pomy_core::Activity;
+    let mut timer = Timer::new(TimerSettings::default());
+    timer.start(at(0)).unwrap();
+    timer.observe(
+        Activity::App {
+            name: "Editor".into(),
+            title: None,
+        },
+        at(0),
+    );
+    timer.finish_early(at(1)).unwrap();
+    timer.take_finished();
+    timer.set_mode(pomy_core::Mode::Focus).unwrap();
+    timer.start(at(2)).unwrap();
+    timer.tick(at(3));
+    assert!(matches!(
+        timer.session().unwrap().activities[0].activity,
+        Activity::Unknown(_)
+    ));
+}
