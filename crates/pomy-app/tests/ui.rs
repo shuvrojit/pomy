@@ -292,3 +292,61 @@ fn timer_can_be_extended_and_discarded_with_confirmation() {
         Phase::Ready
     );
 }
+
+#[test]
+fn a_task_can_be_completed_and_archived_using_buttons() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(pomy::Command::AddBoard("Work".into()), now)
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            pomy::Command::AddTask {
+                board,
+                title: "Ship".into(),
+            },
+            now,
+        )
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            move |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, now).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    harness.get_by_label("Complete").click();
+    harness.run();
+    let snapshot = harness.state().1.snapshot();
+    let done = snapshot
+        .state
+        .boards
+        .role_column(board, pomy_core::ColumnRole::Done)
+        .unwrap();
+    assert_eq!(snapshot.state.boards.tasks_in(done).len(), 1);
+    harness.get_by_label("Move / archive").click();
+    harness.run();
+    harness.get_by_label("Archive task").click();
+    harness.run();
+    assert!(
+        harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .boards
+            .search("Ship")
+            .is_empty()
+    );
+}
