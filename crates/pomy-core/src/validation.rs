@@ -4,7 +4,7 @@ use std::collections::HashSet;
 impl AppState {
     pub fn validate(&self) -> Result<(), String> {
         self.preferences.validate()?;
-        self.timer.settings().validate()?;
+        self.timer.validate_shape()?;
         let mut ids = HashSet::new();
         let mut placed = HashSet::new();
         for board in &self.boards.boards {

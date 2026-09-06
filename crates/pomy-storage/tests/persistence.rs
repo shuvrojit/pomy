@@ -100,3 +100,20 @@ fn deleting_history_preserves_boards_and_deleting_all_data_resets_preferences() 
     assert!(store.load().unwrap().boards.boards.is_empty());
     assert!(!store.load().unwrap().preferences.capture_activity);
 }
+
+#[test]
+fn malformed_timer_checkpoints_are_rejected_before_a_restore_changes_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = Store::open(directory.path().join("pomy.db")).unwrap();
+    let mut state = AppState::default();
+    state.boards.add_board("Original").unwrap();
+    store.commit(&state, &[]).unwrap();
+    let backup: serde_json::Value = serde_json::from_str(&store.export_json().unwrap()).unwrap();
+    let mut broken = backup.clone();
+    broken["state"]["timer"]["phase"] = serde_json::json!("Running");
+    assert!(store.restore_json(&broken.to_string()).is_err());
+    assert_eq!(store.load().unwrap().boards.boards[0].name, "Original");
+    let mut overflow = backup;
+    overflow["state"]["timer"]["remaining_ms"] = serde_json::json!(u64::MAX);
+    assert!(store.restore_json(&overflow.to_string()).is_err());
+}

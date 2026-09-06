@@ -136,6 +136,25 @@ pub struct Timer {
 }
 
 impl Timer {
+    pub(crate) fn validate_shape(&self) -> Result<(), String> {
+        self.settings.validate()?;
+        let active = matches!(self.phase, Phase::Running | Phase::Paused);
+        if active != self.session.is_some()
+            || self.remaining_ms > i64::MAX as u64
+            || (active && self.remaining_ms == 0)
+            || (self.phase == Phase::Ready && self.remaining_ms != self.duration())
+        {
+            return Err("Invalid timer checkpoint".into());
+        }
+        if let Some(session) = &self.session
+            && (session.mode != self.mode
+                || session.outcome != SessionOutcome::InProgress
+                || session.ended_at_ms.is_some())
+        {
+            return Err("Invalid active session checkpoint".into());
+        }
+        Ok(())
+    }
     pub fn configure(&mut self, settings: TimerSettings) -> Result<(), String> {
         settings.validate()?;
         if matches!(self.phase, Phase::Running | Phase::Paused) {
