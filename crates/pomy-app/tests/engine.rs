@@ -394,3 +394,16 @@ fn failed_checkpoints_pause_and_retry_without_losing_or_duplicating_work() {
     assert_eq!(recovered.history[0].duration_ms, 6_000);
     assert_eq!(recovered.state.timer.phase(), Phase::Completed);
 }
+
+#[test]
+fn a_stopped_timer_does_not_write_idle_checkpoints() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    let fixture = rusqlite::Connection::open(path).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_checkpoint BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'unexpected idle write'); END;").unwrap();
+    engine.tick(at(5), None).unwrap();
+    engine.tick(at(10), None).unwrap();
+    assert_eq!(engine.snapshot().state.timer.phase(), Phase::Ready);
+    assert!(engine.snapshot().error.is_none());
+}

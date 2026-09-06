@@ -315,7 +315,8 @@ impl Engine {
         self.pending.extend(self.state.timer.take_finished());
         if !self.pending.is_empty()
             || before != self.state.timer.phase()
-            || now.monotonic_ms.saturating_sub(self.last_checkpoint_ms) >= 5_000
+            || (self.state.timer.phase() == Phase::Running
+                && now.monotonic_ms.saturating_sub(self.last_checkpoint_ms) >= 5_000)
         {
             self.persist(now)?;
         }
