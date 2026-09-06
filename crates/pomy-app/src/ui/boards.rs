@@ -340,7 +340,7 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         let response = ui
-            .menu_button("⋯", |ui| {
+            .menu_button("…", |ui| {
                 if self
                     .board_edit
                     .as_ref()
@@ -394,7 +394,7 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         let response = ui
-            .menu_button("⋯", |ui| {
+            .menu_button("…", |ui| {
                 let name = self
                     .column_edits
                     .entry(column.id)
@@ -465,7 +465,7 @@ impl UiState {
     ) {
         let book = &snapshot.state.boards;
         let response = ui
-            .menu_button("⋯", |ui| {
+            .menu_button("…", |ui| {
                 let visible = book.tasks_in(task.column_id);
                 let index = visible.iter().position(|t| t.id == task.id).unwrap_or(0);
                 for (label, neighbor) in [
@@ -551,6 +551,9 @@ impl UiState {
                 ui.horizontal_top(|ui| {
                     for (column_index, column) in board.columns.iter().enumerate() {
                         ui.push_id(column.id, |ui| {
+                            // egui paints drop zones using their parent widget colors.
+                            ui.visuals_mut().widgets.inactive.bg_fill = colors.surface;
+                            ui.visuals_mut().widgets.active.bg_fill = colors.selected;
                             let frame = egui::Frame::new()
                                 .fill(colors.surface)
                                 .stroke(egui::Stroke::new(1.0, colors.border))
@@ -559,96 +562,107 @@ impl UiState {
                             let (_, dropped) = ui.dnd_drop_zone::<uuid::Uuid, _>(frame, |ui| {
                                 ui.set_width(lane_width - 26.0);
                                 ui.set_min_height(lane_height - 26.0);
-                                ui.spacing_mut().item_spacing = egui::vec2(8.0, 12.0);
-                                let tasks = book.tasks_in(column.id);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
-                                    let width = (ui.available_width() - 66.0).max(70.0);
-                                    ui.allocate_ui_with_layout(
-                                        egui::vec2(width, 28.0),
-                                        egui::Layout::left_to_right(egui::Align::Center),
-                                        |ui| {
-                                            let (dot, _) = ui.allocate_exact_size(
-                                                egui::vec2(8.0, 8.0),
-                                                egui::Sense::hover(),
-                                            );
-                                            ui.painter().circle_filled(
-                                                dot.center(),
-                                                4.0,
-                                                column_color(column.role),
-                                            );
-                                            ui.add(
-                                                egui::Label::new(
-                                                    RichText::new(&column.name).size(13.0).strong(),
+                                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                    ui.visuals_mut().widgets.inactive.bg_fill = colors.card;
+                                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 12.0);
+                                    let tasks = book.tasks_in(column.id);
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
+                                        let width = (ui.available_width() - 66.0).max(70.0);
+                                        ui.allocate_ui_with_layout(
+                                            egui::vec2(width, 28.0),
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                let (dot, _) = ui.allocate_exact_size(
+                                                    egui::vec2(8.0, 8.0),
+                                                    egui::Sense::hover(),
+                                                );
+                                                ui.painter().circle_filled(
+                                                    dot.center(),
+                                                    4.0,
+                                                    column_color(column.role),
+                                                );
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(&column.name)
+                                                            .size(13.0)
+                                                            .strong(),
+                                                    )
+                                                    .truncate(),
                                                 )
-                                                .truncate(),
-                                            )
-                                            .on_hover_text(&column.name);
-                                        },
-                                    );
-                                    ui.label(
-                                        RichText::new(tasks.len().to_string())
-                                            .size(12.0)
-                                            .color(colors.muted),
-                                    );
-                                    self.column_options(ui, board, column, column_index, commands);
-                                });
-                                if tasks.is_empty() && self.task_composer != Some(column.id) {
-                                    egui::Frame::new()
-                                        .inner_margin(egui::Margin {
-                                            left: 8,
-                                            right: 8,
-                                            top: 28,
-                                            bottom: 24,
-                                        })
-                                        .show(ui, |ui| {
-                                            ui.set_min_width(ui.available_width());
-                                            ui.label(
-                                                RichText::new(match column.role {
-                                                    pomy_core::ColumnRole::Todo => {
-                                                        "What would you like to work on?"
-                                                    }
-                                                    pomy_core::ColumnRole::InProgress => {
-                                                        "One task at a time."
-                                                    }
-                                                    pomy_core::ColumnRole::Done => {
-                                                        "Small wins will collect here."
-                                                    }
-                                                    pomy_core::ColumnRole::Custom => {
-                                                        "Room for the next step."
-                                                    }
-                                                })
+                                                .on_hover_text(&column.name);
+                                            },
+                                        );
+                                        ui.label(
+                                            RichText::new(tasks.len().to_string())
                                                 .size(12.0)
                                                 .color(colors.muted),
-                                            );
-                                        });
-                                }
-                                for task in tasks {
-                                    let response = self.task_card(ui, snapshot, task, commands);
-                                    if let Some(source) =
-                                        response.dnd_release_payload::<uuid::Uuid>()
-                                    {
-                                        let mut position = column
-                                            .task_ids
-                                            .iter()
-                                            .position(|id| *id == task.id)
-                                            .unwrap_or(0);
-                                        if column
-                                            .task_ids
-                                            .iter()
-                                            .position(|id| id == source.as_ref())
-                                            .is_some_and(|old| old < position)
-                                        {
-                                            position -= 1;
-                                        }
-                                        commands.push(Command::MoveTask {
-                                            id: *source,
-                                            column: column.id,
-                                            position,
-                                        });
+                                        );
+                                        self.column_options(
+                                            ui,
+                                            board,
+                                            column,
+                                            column_index,
+                                            commands,
+                                        );
+                                    });
+                                    if tasks.is_empty() && self.task_composer != Some(column.id) {
+                                        egui::Frame::new()
+                                            .inner_margin(egui::Margin {
+                                                left: 8,
+                                                right: 8,
+                                                top: 28,
+                                                bottom: 24,
+                                            })
+                                            .show(ui, |ui| {
+                                                ui.set_min_width(ui.available_width());
+                                                ui.label(
+                                                    RichText::new(match column.role {
+                                                        pomy_core::ColumnRole::Todo => {
+                                                            "What would you like to work on?"
+                                                        }
+                                                        pomy_core::ColumnRole::InProgress => {
+                                                            "One task at a time."
+                                                        }
+                                                        pomy_core::ColumnRole::Done => {
+                                                            "Small wins will collect here."
+                                                        }
+                                                        pomy_core::ColumnRole::Custom => {
+                                                            "Room for the next step."
+                                                        }
+                                                    })
+                                                    .size(12.0)
+                                                    .color(colors.muted),
+                                                );
+                                            });
                                     }
-                                }
-                                self.column_composer(ui, column, colors, commands);
+                                    for task in tasks {
+                                        let response = self.task_card(ui, snapshot, task, commands);
+                                        if let Some(source) =
+                                            response.dnd_release_payload::<uuid::Uuid>()
+                                        {
+                                            let mut position = column
+                                                .task_ids
+                                                .iter()
+                                                .position(|id| *id == task.id)
+                                                .unwrap_or(0);
+                                            if column
+                                                .task_ids
+                                                .iter()
+                                                .position(|id| id == source.as_ref())
+                                                .is_some_and(|old| old < position)
+                                            {
+                                                position -= 1;
+                                            }
+                                            commands.push(Command::MoveTask {
+                                                id: *source,
+                                                column: column.id,
+                                                position,
+                                            });
+                                        }
+                                    }
+                                    self.column_composer(ui, column, colors, commands);
+                                });
                             });
                             if let Some(id) = dropped {
                                 commands.push(Command::MoveTask {

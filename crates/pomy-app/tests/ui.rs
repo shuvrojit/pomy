@@ -359,6 +359,66 @@ fn search_explains_empty_results_and_preserves_the_selected_board() {
 }
 
 #[test]
+fn board_tasks_stack_vertically_and_all_three_lanes_fit_a_desktop_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(pomy::Command::AddBoard("Work".into()), now)
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    for (role, title) in [
+        (pomy_core::ColumnRole::Todo, "First planned task"),
+        (pomy_core::ColumnRole::Todo, "Second planned task"),
+        (pomy_core::ColumnRole::InProgress, "Current task"),
+        (pomy_core::ColumnRole::Done, "Finished task"),
+    ] {
+        let column = engine
+            .snapshot()
+            .state
+            .boards
+            .role_column(board, role)
+            .unwrap();
+        engine
+            .dispatch(
+                pomy::Command::AddTaskToColumn {
+                    column,
+                    title: title.into(),
+                },
+                now,
+            )
+            .unwrap();
+    }
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    let first = harness.get_by_label("First planned task").rect();
+    let second = harness.get_by_label("Second planned task").rect();
+    let current = harness.get_by_label("Current task").rect();
+    let done = harness.get_by_label("Finished task").rect();
+    assert!(
+        second.top() > first.bottom(),
+        "Tasks in a column must stack vertically"
+    );
+    assert!(second.right() < current.left());
+    assert!(current.right() < done.left());
+    assert!(
+        done.right() < 1120.0,
+        "Three standard lanes must fit the desktop window"
+    );
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
