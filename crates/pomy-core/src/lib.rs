@@ -3,6 +3,8 @@ mod timer;
 pub use timer::*;
 mod boards;
 pub use boards::*;
+mod activity;
+pub use activity::*;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct AppState {

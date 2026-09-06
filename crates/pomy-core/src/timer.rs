@@ -1,3 +1,4 @@
+use crate::{Activity, ActivityInterval};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -38,6 +39,8 @@ pub struct Session {
     pub duration_ms: u64,
     pub outcome: SessionOutcome,
     pub allocations: Vec<Allocation>,
+    #[serde(default)]
+    pub activities: Vec<ActivityInterval>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +131,8 @@ pub struct Timer {
     finished: Vec<Session>,
     completed_focuses: u32,
     selected_target: Option<FocusTarget>,
+    #[serde(default)]
+    observation: Activity,
 }
 
 impl Timer {
@@ -152,6 +157,7 @@ impl Timer {
             finished: Vec::new(),
             completed_focuses: 0,
             selected_target: None,
+            observation: Activity::default(),
         }
     }
     pub fn phase(&self) -> Phase {
@@ -166,6 +172,10 @@ impl Timer {
     pub fn select_target(&mut self, target: Option<FocusTarget>, now: Stamp) {
         self.tick(now);
         self.selected_target = target;
+    }
+    pub fn observe(&mut self, activity: Activity, now: Stamp) {
+        self.tick(now);
+        self.observation = activity;
     }
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
@@ -265,12 +275,14 @@ impl Timer {
             self.pause_reason = Some(PauseReason::Recovery);
         }
         self.last = None;
+        self.observation = Activity::Unknown("Recovered session".into());
     }
     pub fn pause(&mut self, now: Stamp, reason: PauseReason) {
         self.tick(now);
         if self.phase == Phase::Running {
             self.phase = Phase::Paused;
             self.pause_reason = Some(reason);
+            self.observation = Activity::Unknown("Paused".into());
         }
     }
     pub fn resume(&mut self, now: Stamp) -> Result<(), String> {
@@ -296,6 +308,7 @@ impl Timer {
             duration_ms: 0,
             outcome: SessionOutcome::InProgress,
             allocations: Vec::new(),
+            activities: Vec::new(),
         });
         Ok(())
     }
@@ -307,12 +320,28 @@ impl Timer {
                 {
                     self.phase = Phase::Paused;
                     self.pause_reason = Some(PauseReason::SystemInterruption);
+                    self.observation = Activity::Unknown("System interruption".into());
                     return;
                 }
                 let elapsed = (now.monotonic_ms - last.monotonic_ms).min(self.remaining_ms);
                 self.remaining_ms -= elapsed;
                 if let Some(session) = self.session.as_mut() {
                     if self.mode == Mode::Focus && elapsed > 0 {
+                        if let Some(a) = session.activities.last_mut().filter(|a| {
+                            a.activity == self.observation
+                                && a.target == self.selected_target
+                                && a.started_at_ms + a.duration_ms as i64 == last.unix_ms
+                        }) {
+                            a.duration_ms += elapsed;
+                        } else {
+                            session.activities.push(ActivityInterval {
+                                activity: self.observation.clone(),
+                                target: self.selected_target.clone(),
+                                started_at_ms: last.unix_ms,
+                                offset_ms: session.duration_ms,
+                                duration_ms: elapsed,
+                            });
+                        }
                         if let Some(a) = session.allocations.last_mut().filter(|a| {
                             a.target == self.selected_target
                                 && a.started_at_ms + a.duration_ms as i64 == last.unix_ms
