@@ -247,8 +247,9 @@ impl Timer {
         Ok(())
     }
     pub fn finish_early(&mut self, now: Stamp) -> Result<(), String> {
+        let original = self.session.as_ref().map(|s| s.id);
         self.tick(now);
-        if self.phase == Phase::Completed {
+        if self.phase == Phase::Completed || self.session.as_ref().map(|s| s.id) != original {
             return Ok(());
         }
         let Some(mut session) = self.session.take() else {

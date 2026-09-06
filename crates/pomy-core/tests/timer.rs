@@ -187,3 +187,23 @@ fn configured_automatic_transitions_start_breaks_but_invalid_durations_are_rejec
     assert_eq!(timer.take_finished().len(), 1);
     assert!(timer.configure(TimerSettings::default()).is_err());
 }
+
+#[test]
+fn finishing_at_expiry_does_not_finish_the_automatically_started_break() {
+    use pomy_core::Mode;
+    let mut timer = Timer::new(TimerSettings {
+        focus_minutes: 1,
+        auto_start: true,
+        ..Default::default()
+    });
+    timer.start(at(0)).unwrap();
+    for second in 1..60 {
+        timer.tick(at(second));
+    }
+    timer.finish_early(at(60)).unwrap();
+    assert_eq!(
+        (timer.mode(), timer.phase()),
+        (Mode::ShortBreak, Phase::Running)
+    );
+    assert_eq!(timer.take_finished().len(), 1);
+}
