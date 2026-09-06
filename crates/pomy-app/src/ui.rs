@@ -16,6 +16,9 @@ pub enum Page {
 #[derive(Default)]
 pub struct UiState {
     pub page: Page,
+    board_name: String,
+    task_title: String,
+    board: Option<uuid::Uuid>,
 }
 
 impl UiState {
@@ -79,9 +82,7 @@ impl UiState {
                 }
                 egui::ScrollArea::vertical().show(ui, |ui| match self.page {
                     Page::Timer => self.timer(ui, snapshot, &mut commands),
-                    Page::Boards => {
-                        ui.heading("Boards");
-                    }
+                    Page::Boards => self.boards(ui, snapshot, &mut commands),
                     Page::History => {
                         ui.heading("History");
                     }
@@ -91,6 +92,86 @@ impl UiState {
                 });
             });
         commands
+    }
+    fn boards(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, commands: &mut Vec<Command>) {
+        ui.heading("A place for your projects.");
+        ui.horizontal(|ui| {
+            let label = ui.label("Board name");
+            ui.text_edit_singleline(&mut self.board_name)
+                .labelled_by(label.id);
+            if ui
+                .add_enabled(
+                    !self.board_name.trim().is_empty(),
+                    egui::Button::new("Create board"),
+                )
+                .clicked()
+            {
+                commands.push(Command::AddBoard(std::mem::take(&mut self.board_name)));
+                self.board = None;
+            }
+        });
+        let book = &snapshot.state.boards;
+        if self
+            .board
+            .and_then(|id| book.board(id))
+            .is_none_or(|b| b.archived)
+        {
+            self.board = book.boards.iter().rev().find(|b| !b.archived).map(|b| b.id);
+        }
+        ui.horizontal_wrapped(|ui| {
+            for board in book.boards.iter().filter(|b| !b.archived) {
+                ui.selectable_value(&mut self.board, Some(board.id), &board.name);
+            }
+        });
+        let Some(board) = self.board.and_then(|id| book.board(id)) else {
+            ui.add_space(30.0);
+            ui.label("Create your first board to start planning.");
+            return;
+        };
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            let label = ui.label("Task title");
+            ui.text_edit_singleline(&mut self.task_title)
+                .labelled_by(label.id);
+            if ui
+                .add_enabled(
+                    !self.task_title.trim().is_empty(),
+                    egui::Button::new("Add task"),
+                )
+                .clicked()
+            {
+                commands.push(Command::AddTask {
+                    board: board.id,
+                    title: std::mem::take(&mut self.task_title),
+                });
+            }
+        });
+        ui.separator();
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                for column in &board.columns {
+                    ui.push_id(column.id, |ui| {
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_width(230.0);
+                            ui.vertical(|ui| {
+                                ui.strong(&column.name);
+                                for task in book.tasks_in(column.id) {
+                                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                                        ui.set_width(210.0);
+                                        ui.label(RichText::new(&task.title).strong());
+                                        ui.small(format!("{} min estimate", task.estimate_minutes));
+                                        if ui.button("Focus").clicked() {
+                                            commands.push(Command::FocusTask(task.id));
+                                            self.page = Page::Timer;
+                                        }
+                                    });
+                                }
+                            });
+                        });
+                    });
+                }
+            });
+        });
     }
     fn timer(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, commands: &mut Vec<Command>) {
         let timer = &snapshot.state.timer;
