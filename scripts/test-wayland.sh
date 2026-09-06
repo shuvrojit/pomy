@@ -25,11 +25,25 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then cat "$pomy_run/sway.log"; exit 1; fi
 for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; done
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
-    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 8 > "$pomy_run/app.log" 2>&1 &
+    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 20 > "$pomy_run/app.log" 2>&1 &
     pomy_app=$!
     sleep 3
     mkdir -p artifacts
     grim artifacts/timer.png
+    # A virtual keyboard belongs only to this isolated Wayland connection.
+    # Headless seats have no pointer device, so navigate accessible buttons by Tab.
+    wtype -s 1000 -k Tab -s 1000
+    pomy_previous=timer
+    for pomy_page in boards history settings; do
+        wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
+        sleep 0.5
+        grim "artifacts/$pomy_page.png"
+        if cmp -s "artifacts/$pomy_previous.png" "artifacts/$pomy_page.png"; then
+            printf 'Navigation did not render %s\n' "$pomy_page" >&2
+            exit 1
+        fi
+        pomy_previous=$pomy_page
+    done
     wait "$pomy_app"
     cat "$pomy_run/app.log"
 fi
