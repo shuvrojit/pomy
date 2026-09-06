@@ -281,3 +281,16 @@ fn extended_work_can_be_unassigned_and_discarded_before_switching_modes() {
     assert_eq!(snapshot.state.timer.remaining_ms(), 900_000);
     assert_eq!(snapshot.state.timer.phase(), Phase::Ready);
 }
+
+#[test]
+fn desktop_toggle_actions_are_serialized_against_current_timer_state() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine.dispatch(Command::Toggle, at(0)).unwrap();
+    engine.dispatch(Command::Toggle, at(2)).unwrap();
+    assert_eq!(engine.snapshot().state.timer.phase(), Phase::Paused);
+    assert_eq!(engine.snapshot().state.timer.remaining_ms(), 1_498_000);
+    engine.dispatch(Command::Toggle, at(10)).unwrap();
+    engine.dispatch(Command::Finish, at(11)).unwrap();
+    assert_eq!(engine.snapshot().history[0].duration_ms, 3_000);
+}

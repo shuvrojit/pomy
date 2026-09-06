@@ -9,6 +9,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub enum Command {
     Start,
+    Toggle,
     Pause,
     Finish,
     Extend(u32),
@@ -140,6 +141,16 @@ impl Engine {
             return Err("Unlock the screen before starting".into());
         }
         match command {
+            Command::Toggle => {
+                return self.apply(
+                    if self.state.timer.phase() == Phase::Running {
+                        Command::Pause
+                    } else {
+                        Command::Start
+                    },
+                    now,
+                );
+            }
             Command::Start => match self.state.timer.phase() {
                 Phase::Paused => self.state.timer.resume(now)?,
                 Phase::Completed => {
