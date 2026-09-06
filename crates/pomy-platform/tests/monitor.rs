@@ -24,3 +24,13 @@ fn disabled_capture_does_not_touch_foreground_apis() {
     assert!(matches!(snapshot.activity, Activity::Unknown(_)));
     assert_eq!(snapshot.locked, Some(false));
 }
+
+#[test]
+fn native_capability_probes_work_without_enabling_capture() {
+    use pomy_platform::{NativeSource, stamp};
+    let before = stamp();
+    let mut monitor = Monitor::new(NativeSource::new());
+    let snapshot = monitor.poll(&Preferences::default());
+    assert!(matches!(snapshot.activity, Activity::Unknown(_)));
+    assert!(stamp().monotonic_ms >= before.monotonic_ms);
+}

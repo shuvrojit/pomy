@@ -7,3 +7,17 @@ mod environment;
 pub use environment::{Backend, DesktopEnvironment};
 mod monitor;
 pub use monitor::*;
+mod clock;
+pub use clock::stamp;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::NativeSource;
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::NativeSource;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{NativeSource, request_accessibility_permission};

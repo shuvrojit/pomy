@@ -38,3 +38,17 @@ Recorded below as each slice is completed. Cross-platform compilation and runtim
 checks are reported separately; a Linux check does not validate another OS.
 
 - Timer countdown: RED unresolved public timer API; GREEN one public behavior test passes.
+- Timer controls, interruptions/recovery, completion cycles, task allocation, and schedules:
+  seven successive RED/GREEN behavior slices; each committed after its focused tests passed.
+- Boards: RED public workflow APIs missing; GREEN creation/reordering, editing/archiving,
+  and selected-task completion scenarios pass.
+- Activity and consent: RED missing timeline/report/privacy APIs; GREEN repeated app visits,
+  unknown gaps, an independently calculated 66.67% focus / 80% coverage example, and
+  metadata exclusion scenarios pass.
+- Persistence: real SQLite RED/GREEN tests cover close/reopen, idempotent completion,
+  settings backup/restore, rejection of malformed references, and preservation of existing data.
+- Wayland: parser/selection RED/GREEN tests plus a real Unix-socket Sway fixture cover
+  floating windows, Unicode titles, disconnects, and no silent XWayland fallback.
+  The socket test requires sandbox escalation locally because socket creation is restricted.
+- GUI dependencies compile on Linux. Native desktop rendering and UI workflows are next.
+- Windows/macOS adapter compilation and actual OS runtime verification remain pending.
