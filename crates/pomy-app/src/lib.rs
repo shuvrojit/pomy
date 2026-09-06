@@ -7,3 +7,5 @@ pub use runtime::Runtime;
 mod alerts;
 mod data;
 pub use alerts::{AlertStatus, CompletionAlert};
+mod desktop;
+pub use desktop::{DesktopAction, DesktopControls, DesktopStatus, icon_rgba};

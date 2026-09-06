@@ -1,0 +1,88 @@
+use super::*;
+use tray_icon::{
+    TrayIcon, TrayIconBuilder,
+    menu::{Menu, MenuEvent, MenuItem},
+};
+
+pub(super) struct NativeTray {
+    icon: Option<TrayIcon>,
+    toggle: MenuItem,
+    finish: MenuItem,
+    status: SharedStatus,
+}
+impl NativeTray {
+    pub(super) fn new(action: ActionSink, status: SharedStatus) -> Self {
+        let menu = Menu::new();
+        let show = MenuItem::with_id("pomy-show", "Show Pomy", true, None);
+        let toggle = MenuItem::with_id("pomy-toggle", "Start / resume", true, None);
+        let finish = MenuItem::with_id("pomy-finish", "Finish / skip", false, None);
+        let settings = MenuItem::with_id("pomy-settings", "Settings", true, None);
+        let quit = MenuItem::with_id("pomy-quit", "Quit", true, None);
+        let result = (|| -> Result<TrayIcon, String> {
+            menu.append_items(&[&show, &toggle, &finish, &settings, &quit])
+                .map_err(|e| e.to_string())?;
+            let icon =
+                tray_icon::Icon::from_rgba(icon_rgba(32), 32, 32).map_err(|e| e.to_string())?;
+            TrayIconBuilder::new()
+                .with_id("pomy-tray")
+                .with_tooltip("Pomy")
+                .with_icon(icon)
+                .with_menu(Box::new(menu))
+                .build()
+                .map_err(|e| e.to_string())
+        })();
+        let click = action.clone();
+        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            let event = match event.id.as_ref() {
+                "pomy-show" => DesktopAction::Show,
+                "pomy-toggle" => DesktopAction::Toggle,
+                "pomy-finish" => DesktopAction::Finish,
+                "pomy-settings" => DesktopAction::Settings,
+                "pomy-quit" => DesktopAction::Quit,
+                _ => return,
+            };
+            action(event);
+        }));
+        tray_icon::TrayIconEvent::set_event_handler(Some(move |event| {
+            if matches!(
+                event,
+                tray_icon::TrayIconEvent::DoubleClick {
+                    button: tray_icon::MouseButton::Left,
+                    ..
+                }
+            ) {
+                click(DesktopAction::Show);
+            }
+        }));
+        let icon = match result {
+            Ok(icon) => {
+                if let Ok(mut state) = status.lock() {
+                    state.tray = Capability::Available;
+                }
+                Some(icon)
+            }
+            Err(error) => {
+                if let Ok(mut state) = status.lock() {
+                    state.tray = Capability::Error(error);
+                }
+                None
+            }
+        };
+        Self {
+            icon,
+            toggle,
+            finish,
+            status,
+        }
+    }
+    pub(super) fn update(&mut self, model: TrayModel) {
+        self.toggle.set_text(model.toggle);
+        self.finish.set_enabled(model.can_finish);
+        if let Some(icon) = &self.icon
+            && let Err(error) = icon.set_tooltip(Some(&model.title))
+            && let Ok(mut status) = self.status.lock()
+        {
+            status.tray = Capability::Error(error.to_string());
+        }
+    }
+}

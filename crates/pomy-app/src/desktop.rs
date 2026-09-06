@@ -1,0 +1,128 @@
+use crate::{Command, Snapshot};
+use pomy_core::{Phase, Preferences};
+use pomy_platform::Capability;
+use std::sync::{Arc, Mutex, mpsc};
+
+#[cfg(target_os = "linux")]
+#[path = "desktop/tray_linux.rs"]
+mod native_tray;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[path = "desktop/tray_native.rs"]
+mod native_tray;
+
+#[derive(Clone, Copy, Debug)]
+pub enum DesktopAction {
+    Show,
+    Toggle,
+    Finish,
+    Settings,
+    Quit,
+    TrayLost,
+}
+impl DesktopAction {
+    pub fn command(self) -> Option<Command> {
+        match self {
+            Self::Toggle => Some(Command::Toggle),
+            Self::Finish => Some(Command::Finish),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DesktopStatus {
+    pub tray: Capability,
+    pub shortcut: Capability,
+    pub autostart: Capability,
+}
+impl DesktopStatus {
+    pub fn can_hide_window(&self, preferences: &Preferences) -> bool {
+        preferences.close_to_tray && self.tray == Capability::Available
+    }
+}
+
+type SharedStatus = Arc<Mutex<DesktopStatus>>;
+type ActionSink = Arc<dyn Fn(DesktopAction) + Send + Sync>;
+#[derive(Clone)]
+struct TrayModel {
+    title: String,
+    toggle: &'static str,
+    can_finish: bool,
+}
+
+pub struct DesktopControls {
+    tray: native_tray::NativeTray,
+    events: mpsc::Receiver<DesktopAction>,
+    status: SharedStatus,
+    last_title: String,
+}
+
+impl DesktopControls {
+    pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        let status = Arc::new(Mutex::new(DesktopStatus::default()));
+        let (sender, events) = mpsc::channel();
+        let action: ActionSink = Arc::new(move |event| {
+            let _ = sender.send(event);
+            wake();
+        });
+        let tray = native_tray::NativeTray::new(action, status.clone());
+        Self {
+            tray,
+            events,
+            status,
+            last_title: String::new(),
+        }
+    }
+    pub fn status(&self) -> DesktopStatus {
+        self.status.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+    pub fn poll(&mut self) -> Vec<DesktopAction> {
+        self.events.try_iter().collect()
+    }
+    pub fn update(&mut self, snapshot: &Snapshot) {
+        let timer = &snapshot.state.timer;
+        let seconds = timer.remaining_ms().div_ceil(1000);
+        let title = format!(
+            "Pomy · {:?} {:02}:{:02} · {:?}",
+            timer.mode(),
+            seconds / 60,
+            seconds % 60,
+            timer.phase()
+        );
+        if title != self.last_title {
+            self.last_title.clone_from(&title);
+            self.tray.update(TrayModel {
+                title,
+                toggle: if timer.phase() == Phase::Running {
+                    "Pause"
+                } else {
+                    "Start / resume"
+                },
+                can_finish: matches!(timer.phase(), Phase::Running | Phase::Paused),
+            });
+        }
+    }
+}
+
+/// A small clock drawn into our own icon buffer. No external image or process data.
+pub fn icon_rgba(size: u32) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            let px = x as f32 / size as f32 - 0.5;
+            let py = y as f32 / size as f32 - 0.5;
+            let radius = (px * px + py * py).sqrt();
+            let hand = (px.abs() < 0.035 && (-0.25..=0.04).contains(&py))
+                || (py.abs() < 0.035 && (0.0..=0.22).contains(&px));
+            let pixel = if radius > 0.47 {
+                [0, 0, 0, 0]
+            } else if hand || (0.33..0.38).contains(&radius) {
+                [255, 249, 238, 255]
+            } else {
+                [190, 76, 49, 255]
+            };
+            rgba.extend(pixel);
+        }
+    }
+    rgba
+}

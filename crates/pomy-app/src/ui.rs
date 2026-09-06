@@ -18,6 +18,7 @@ pub enum Page {
 #[derive(Default)]
 pub struct UiState {
     pub page: Page,
+    pub desktop_status: Vec<(String, String)>,
     board_name: String,
     task_title: String,
     board: Option<uuid::Uuid>,
@@ -33,6 +34,11 @@ pub struct UiState {
 }
 
 impl UiState {
+    pub fn open_settings(&mut self) {
+        self.page = Page::Settings;
+        self.preferences = None;
+        self.schedule = None;
+    }
     pub fn show(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) -> Vec<Command> {
         let mut commands = Vec::new();
         ui.ctx().set_theme(match snapshot.state.preferences.theme {

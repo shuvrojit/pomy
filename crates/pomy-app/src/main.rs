@@ -1,7 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use eframe::egui;
-use pomy::{Command, Runtime, UiState};
+use pomy::{Command, DesktopAction, DesktopControls, Runtime, UiState};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -68,6 +68,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1120.0, 780.0])
             .with_min_inner_size([760.0, 560.0])
+            .with_icon(egui::IconData {
+                rgba: pomy::icon_rgba(64),
+                width: 64,
+                height: 64,
+            })
             .with_app_id("org.pomy.Pomy"),
         ..Default::default()
     };
@@ -76,14 +81,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         options,
         Box::new(move |context| {
             let repaint = context.egui_ctx.clone();
-            let runtime =
-                Runtime::start(database, Some(Arc::new(move || repaint.request_repaint())))?;
+            let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());
+            let runtime = Runtime::start(database, Some(wake.clone()))?;
+            let desktop = DesktopControls::new(wake);
             Ok(Box::new(DesktopApp {
                 runtime,
                 view: UiState::default(),
                 error: None,
                 stop_at: smoke.map(|s| Instant::now() + Duration::from_secs(s)),
                 closing: false,
+                desktop,
+                hidden: false,
+                quit: false,
             }))
         }),
     )?;
@@ -97,20 +106,74 @@ struct DesktopApp {
     error: Option<String>,
     stop_at: Option<Instant>,
     closing: bool,
+    desktop: DesktopControls,
+    hidden: bool,
+    quit: bool,
 }
 
 impl eframe::App for DesktopApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let snapshot = self.runtime.snapshot();
+        self.desktop.update(&snapshot);
+        for action in self.desktop.poll() {
+            if let Some(command) = action.command() {
+                if let Err(error) = self.runtime.send(command) {
+                    self.error = Some(error);
+                }
+            }
+            match action {
+                DesktopAction::Show | DesktopAction::Settings => {
+                    if matches!(action, DesktopAction::Settings) {
+                        self.view.open_settings();
+                    }
+                    self.reveal(ctx);
+                }
+                DesktopAction::TrayLost if self.hidden => self.reveal(ctx),
+                DesktopAction::Quit => {
+                    self.quit = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                _ => {}
+            }
+        }
+        let status = self.desktop.status();
+        self.view.desktop_status = vec![
+            ("Tray".into(), status.tray.to_string()),
+            ("Global shortcut".into(), status.shortcut.to_string()),
+            ("Launch at login".into(), status.autostart.to_string()),
+        ];
+        let alerts = self.runtime.alert_status();
+        for (name, result) in [
+            ("Last notification", alerts.notification),
+            ("Last completion sound", alerts.sound),
+        ] {
+            if let Some(result) = result {
+                self.view.desktop_status.push((
+                    name.into(),
+                    result
+                        .map(|_| "Delivered".into())
+                        .unwrap_or_else(|e| format!("Unavailable: {e}")),
+                ));
+            }
+        }
         if self.stop_at.is_some_and(|at| Instant::now() >= at) {
             self.stop_at = None;
+            self.quit = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if !self.closing && ctx.input(|i| i.viewport().close_requested()) {
-            match self.runtime.request(Command::Pause) {
-                Ok(_) => self.closing = true,
-                Err(error) => {
-                    self.error = Some(error);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !self.quit && status.can_hide_window(&snapshot.state.preferences) {
+                self.hidden = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else {
+                match self.runtime.request(Command::Pause) {
+                    Ok(_) => self.closing = true,
+                    Err(error) => {
+                        self.error = Some(error);
+                        self.reveal(ctx);
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    }
                 }
             }
         }
@@ -125,5 +188,13 @@ impl eframe::App for DesktopApp {
                 self.error = Some(error);
             }
         }
+    }
+}
+
+impl DesktopApp {
+    fn reveal(&mut self, ctx: &egui::Context) {
+        self.hidden = false;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 }

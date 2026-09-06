@@ -119,6 +119,11 @@ impl UiState {
                         ui.label(value.to_string());
                         ui.end_row();
                     }
+                    for (name, value) in &self.desktop_status {
+                        ui.label(name);
+                        ui.label(value);
+                        ui.end_row();
+                    }
                 });
             #[cfg(target_os = "macos")]
             if ui
