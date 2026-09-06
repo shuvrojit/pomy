@@ -331,3 +331,28 @@ fn native_sleep_and_lock_events_pause_even_between_heartbeat_ticks() {
     engine.dispatch(Command::Finish, at(5)).unwrap();
     assert_eq!(engine.snapshot().history[0].duration_ms, 2_000);
 }
+
+#[test]
+fn extending_at_completion_does_not_extend_the_automatically_started_break() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine
+        .dispatch(
+            Command::ConfigureTimer(pomy_core::TimerSettings {
+                focus_minutes: 1,
+                auto_start: true,
+                ..Default::default()
+            }),
+            at(0),
+        )
+        .unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    for second in 1..60 {
+        engine.tick(at(second), None).unwrap();
+    }
+    engine.dispatch(Command::Extend(5), at(60)).unwrap();
+    let snapshot = engine.snapshot();
+    assert_eq!(snapshot.state.timer.mode(), pomy_core::Mode::ShortBreak);
+    assert_eq!(snapshot.state.timer.remaining_ms(), 300_000);
+    assert_eq!(snapshot.history.len(), 1);
+}

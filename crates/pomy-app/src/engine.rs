@@ -177,8 +177,11 @@ impl Engine {
             Command::Pause => self.state.timer.pause(now, PauseReason::Manual),
             Command::Finish => self.state.timer.finish_early(now)?,
             Command::Extend(minutes) => {
+                let original = self.state.timer.session().map(|session| session.id);
                 self.state.timer.tick(now);
-                self.state.timer.extend(minutes)?;
+                if self.state.timer.session().map(|session| session.id) == original {
+                    self.state.timer.extend(minutes)?;
+                }
             }
             Command::Unassign => self.state.timer.select_target(None, now),
             Command::Discard => self.state.timer.discard(),
