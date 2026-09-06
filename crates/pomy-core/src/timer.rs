@@ -84,7 +84,7 @@ pub enum PauseReason {
     StorageError,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimerSettings {
     pub focus_minutes: u32,
     pub short_break_minutes: u32,

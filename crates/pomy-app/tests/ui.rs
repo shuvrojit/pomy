@@ -251,6 +251,102 @@ fn deleting_data_requires_a_second_explicit_confirmation() {
 }
 
 #[test]
+fn settings_refresh_after_data_reset_before_saving_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(
+            pomy::Command::Preferences(pomy_core::Preferences {
+                capture_activity: true,
+                ..Default::default()
+            }),
+            now,
+        )
+        .unwrap();
+    let mut harness = Harness::new_ui_state(
+        move |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state.1.dispatch(command, now).unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Data and backups").click();
+    harness.run();
+    harness.get_by_label("Delete all data").click();
+    harness.run();
+    harness.get_by_label("Confirm deletion").click();
+    harness.run();
+    harness.get_by_label("Save preferences").click();
+    harness.run();
+    assert!(
+        !harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .preferences
+            .capture_activity
+    );
+}
+
+#[test]
+fn settings_refresh_when_a_backup_restore_changes_saved_preferences() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    let backup = directory.path().join("backup.json");
+    engine
+        .dispatch(pomy::Command::ExportBackup(backup.clone()), now)
+        .unwrap();
+    engine
+        .dispatch(
+            pomy::Command::Preferences(pomy_core::Preferences {
+                capture_activity: true,
+                ..Default::default()
+            }),
+            now,
+        )
+        .unwrap();
+    let mut harness = Harness::new_ui_state(
+        move |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state.1.dispatch(command, now).unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness
+        .state_mut()
+        .1
+        .dispatch(pomy::Command::RestoreBackup(backup), now)
+        .unwrap();
+    harness.run();
+    harness.get_by_label("Save preferences").click();
+    harness.run();
+    assert!(
+        !harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .preferences
+            .capture_activity
+    );
+}
+
+#[test]
 fn timer_can_be_extended_and_discarded_with_confirmation() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();

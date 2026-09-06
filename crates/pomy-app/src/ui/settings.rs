@@ -8,6 +8,14 @@ impl UiState {
         snapshot: &Snapshot,
         commands: &mut Vec<Command>,
     ) {
+        if self.saved_preferences.as_ref() != Some(&snapshot.state.preferences) {
+            self.preferences = Some(snapshot.state.preferences.clone());
+            self.saved_preferences = self.preferences.clone();
+        }
+        if self.saved_schedule.as_ref() != Some(snapshot.state.timer.settings()) {
+            self.schedule = Some(snapshot.state.timer.settings().clone());
+            self.saved_schedule = self.schedule.clone();
+        }
         ui.heading("Make Pomy yours.");
         ui.label("Your records stay on this device. You decide what is collected.");
         let prefs = self

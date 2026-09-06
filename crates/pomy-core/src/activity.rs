@@ -26,7 +26,7 @@ pub struct ActivityInterval {
     pub duration_ms: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistractionRule {
     pub board_id: Option<Uuid>,
     pub app_pattern: String,
