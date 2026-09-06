@@ -37,6 +37,38 @@ pub struct Session {
     pub ended_at_ms: Option<i64>,
     pub duration_ms: u64,
     pub outcome: SessionOutcome,
+    pub allocations: Vec<Allocation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FocusTarget {
+    pub board_id: Uuid,
+    pub task_id: Option<Uuid>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Allocation {
+    pub target: Option<FocusTarget>,
+    pub started_at_ms: i64,
+    pub offset_ms: u64,
+    pub duration_ms: u64,
+}
+
+impl Session {
+    pub fn time_for_task(&self, task_id: Uuid) -> u64 {
+        self.allocations
+            .iter()
+            .filter(|a| a.target.as_ref().and_then(|t| t.task_id) == Some(task_id))
+            .map(|a| a.duration_ms)
+            .sum()
+    }
+    pub fn unassigned_ms(&self) -> u64 {
+        self.allocations
+            .iter()
+            .filter(|a| a.target.as_ref().and_then(|t| t.task_id).is_none())
+            .map(|a| a.duration_ms)
+            .sum()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +111,7 @@ pub struct Timer {
     session: Option<Session>,
     finished: Vec<Session>,
     completed_focuses: u32,
+    selected_target: Option<FocusTarget>,
 }
 
 impl Timer {
@@ -93,6 +126,7 @@ impl Timer {
             session: None,
             finished: Vec::new(),
             completed_focuses: 0,
+            selected_target: None,
         }
     }
     pub fn phase(&self) -> Phase {
@@ -100,6 +134,13 @@ impl Timer {
     }
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+    pub fn selected_target(&self) -> Option<&FocusTarget> {
+        self.selected_target.as_ref()
+    }
+    pub fn select_target(&mut self, target: Option<FocusTarget>, now: Stamp) {
+        self.tick(now);
+        self.selected_target = target;
     }
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
@@ -229,6 +270,7 @@ impl Timer {
             ended_at_ms: None,
             duration_ms: 0,
             outcome: SessionOutcome::InProgress,
+            allocations: Vec::new(),
         });
         Ok(())
     }
@@ -245,6 +287,21 @@ impl Timer {
                 let elapsed = (now.monotonic_ms - last.monotonic_ms).min(self.remaining_ms);
                 self.remaining_ms -= elapsed;
                 if let Some(session) = self.session.as_mut() {
+                    if self.mode == Mode::Focus && elapsed > 0 {
+                        if let Some(a) = session.allocations.last_mut().filter(|a| {
+                            a.target == self.selected_target
+                                && a.started_at_ms + a.duration_ms as i64 == last.unix_ms
+                        }) {
+                            a.duration_ms += elapsed;
+                        } else {
+                            session.allocations.push(Allocation {
+                                target: self.selected_target.clone(),
+                                started_at_ms: last.unix_ms,
+                                offset_ms: session.duration_ms,
+                                duration_ms: elapsed,
+                            });
+                        }
+                    }
                     session.duration_ms += elapsed;
                 }
                 if self.remaining_ms == 0 {

@@ -123,3 +123,39 @@ fn extended_work_can_be_saved_as_partial_while_discard_removes_unsaved_work() {
         (Phase::Ready, 1_500_000)
     );
 }
+
+#[test]
+fn switching_tasks_splits_focus_without_double_counting_or_counting_pauses() {
+    use pomy_core::{FocusTarget, PauseReason};
+    use uuid::Uuid;
+    let board = Uuid::new_v4();
+    let a = FocusTarget {
+        board_id: board,
+        task_id: Some(Uuid::new_v4()),
+    };
+    let b = FocusTarget {
+        board_id: board,
+        task_id: Some(Uuid::new_v4()),
+    };
+    let mut timer = Timer::new(TimerSettings::default());
+    timer.select_target(Some(a.clone()), at(0));
+    timer.start(at(0)).unwrap();
+    timer.select_target(None, at(2));
+    timer.select_target(Some(b.clone()), at(3));
+    timer.pause(at(4), PauseReason::Manual);
+    timer.resume(at(100)).unwrap();
+    timer.finish_early(at(101)).unwrap();
+    let session = timer.take_finished().remove(0);
+    assert_eq!(session.duration_ms, 5_000);
+    assert_eq!(session.time_for_task(a.task_id.unwrap()), 2_000);
+    assert_eq!(session.time_for_task(b.task_id.unwrap()), 2_000);
+    assert_eq!(session.unassigned_ms(), 1_000);
+    assert_eq!(
+        session
+            .allocations
+            .iter()
+            .map(|a| a.duration_ms)
+            .sum::<u64>(),
+        5_000
+    );
+}
