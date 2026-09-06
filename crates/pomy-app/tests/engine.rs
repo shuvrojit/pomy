@@ -261,3 +261,23 @@ fn privacy_changes_clear_observations_immediately_and_invalid_settings_are_visib
     assert_eq!(engine.snapshot().state.preferences.idle_minutes, 5);
     assert!(engine.snapshot().error.is_none());
 }
+
+#[test]
+fn extended_work_can_be_unassigned_and_discarded_before_switching_modes() {
+    use pomy_core::Mode;
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    engine.dispatch(Command::Extend(10), at(1)).unwrap();
+    engine.dispatch(Command::Unassign, at(2)).unwrap();
+    engine.dispatch(Command::Pause, at(3)).unwrap();
+    assert_eq!(engine.snapshot().state.timer.remaining_ms(), 2_097_000);
+    engine.dispatch(Command::Discard, at(3)).unwrap();
+    engine
+        .dispatch(Command::Mode(Mode::LongBreak), at(3))
+        .unwrap();
+    let snapshot = engine.snapshot();
+    assert!(snapshot.history.is_empty());
+    assert_eq!(snapshot.state.timer.remaining_ms(), 900_000);
+    assert_eq!(snapshot.state.timer.phase(), Phase::Ready);
+}

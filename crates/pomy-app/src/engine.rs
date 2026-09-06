@@ -11,6 +11,10 @@ pub enum Command {
     Start,
     Pause,
     Finish,
+    Extend(u32),
+    Unassign,
+    Discard,
+    Mode(pomy_core::Mode),
     AddBoard(String),
     RenameBoard {
         id: Uuid,
@@ -138,6 +142,13 @@ impl Engine {
             },
             Command::Pause => self.state.timer.pause(now, PauseReason::Manual),
             Command::Finish => self.state.timer.finish_early(now)?,
+            Command::Extend(minutes) => {
+                self.state.timer.tick(now);
+                self.state.timer.extend(minutes)?;
+            }
+            Command::Unassign => self.state.timer.select_target(None, now),
+            Command::Discard => self.state.timer.discard(),
+            Command::Mode(mode) => self.state.timer.set_mode(mode)?,
             Command::AddBoard(name) => {
                 self.state.boards.add_board(&name)?;
             }
