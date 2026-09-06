@@ -32,6 +32,56 @@ fn sidebar_can_collapse_and_navigate_without_losing_the_selected_page() {
 }
 
 #[test]
+fn sidebar_theme_controls_persist_in_both_sizes_without_changing_privacy_settings() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(
+            pomy::Command::Preferences(pomy_core::Preferences {
+                theme: pomy_core::Theme::Dark,
+                capture_activity: true,
+                sound: false,
+                ..Default::default()
+            }),
+            now,
+        )
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            move |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, now).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    assert!(
+        harness.query_by_label("Light theme").is_some(),
+        "The sidebar needs a light theme control"
+    );
+    harness.get_by_label("Light theme").click();
+    harness.run();
+    assert_eq!(
+        harness.state().1.snapshot().state.preferences.theme,
+        pomy_core::Theme::Light
+    );
+    harness.get_by_label("Collapse sidebar").click();
+    harness.run();
+    harness.get_by_label("Dark theme").click();
+    harness.run();
+    let preferences = Engine::open(&path).unwrap().snapshot().state.preferences;
+    assert_eq!(preferences.theme, pomy_core::Theme::Dark);
+    assert!(preferences.capture_activity);
+    assert!(!preferences.sound);
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();

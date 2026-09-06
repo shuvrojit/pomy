@@ -60,7 +60,7 @@ impl UiState {
         } else {
             Color32::from_rgb(247, 246, 242)
         };
-        self.navigation(ui, background);
+        self.navigation(ui, background, snapshot, &mut commands);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(background).inner_margin(24))
             .show(ui, |ui| {

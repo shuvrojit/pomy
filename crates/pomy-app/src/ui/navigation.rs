@@ -1,4 +1,4 @@
-use super::{Page, UiState};
+use super::{Command, Page, Snapshot, Theme, UiState};
 use eframe::egui::{
     self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, WidgetInfo,
     WidgetType, pos2, vec2,
@@ -38,7 +38,13 @@ impl Palette {
 }
 
 impl UiState {
-    pub(super) fn navigation(&mut self, ui: &mut egui::Ui, background: Color32) {
+    pub(super) fn navigation(
+        &mut self,
+        ui: &mut egui::Ui,
+        background: Color32,
+        snapshot: &Snapshot,
+        commands: &mut Vec<Command>,
+    ) {
         let collapsed = self.navigation_collapsed;
         let palette = Palette::new(ui.visuals().dark_mode);
         egui::Panel::left("navigation")
@@ -126,6 +132,13 @@ impl UiState {
                                 self.schedule = None;
                             }
                         }
+                        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                            if let Some(theme) = theme_switch(ui, collapsed, &palette) {
+                                let mut preferences = snapshot.state.preferences.clone();
+                                preferences.theme = theme;
+                                commands.push(Command::Preferences(preferences));
+                            }
+                        });
                     });
                 // Keep the toggle inside the panel while letting it overlap the card edge.
                 let toggle = Rect::from_center_size(
@@ -172,6 +185,81 @@ impl UiState {
                 }
             });
     }
+}
+
+fn theme_switch(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Option<Theme> {
+    let dark = ui.visuals().dark_mode;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    ui.painter().rect_filled(rect, 17, palette.hover);
+    let inner = rect.shrink(3.0);
+    let mut chosen = None;
+    for (index, (theme, label, icon)) in [
+        (Theme::Light, "Light", Icon::Sun),
+        (Theme::Dark, "Dark", Icon::Moon),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let selected = (theme == Theme::Dark) == dark;
+        if collapsed && selected {
+            continue;
+        }
+        let button = if collapsed {
+            inner
+        } else {
+            Rect::from_min_size(
+                inner.min + vec2(index as f32 * inner.width() / 2.0, 0.0),
+                vec2(inner.width() / 2.0, inner.height()),
+            )
+        };
+        let name = format!("{label} theme");
+        let response = ui.interact(button, ui.id().with(&name), Sense::click());
+        response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, &name));
+        if selected || collapsed || response.hovered() {
+            ui.painter().rect_filled(button, 14, palette.surface);
+            ui.painter().rect_stroke(
+                button,
+                14,
+                Stroke::new(1.0, palette.border),
+                StrokeKind::Inside,
+            );
+        }
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                button,
+                14,
+                Stroke::new(1.5, palette.muted),
+                StrokeKind::Inside,
+            );
+        }
+        let color = if selected || collapsed {
+            palette.text
+        } else {
+            palette.muted
+        };
+        icon.paint(
+            ui,
+            button.center() - vec2(if collapsed { 0.0 } else { 20.0 }, 0.0),
+            color,
+        );
+        if !collapsed {
+            ui.painter().text(
+                button.center() + vec2(4.0, 0.0),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(11.0),
+                color,
+            );
+        }
+        if response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(name)
+            .clicked()
+        {
+            chosen = Some(theme);
+        }
+    }
+    chosen
 }
 
 fn navigation_item(
@@ -234,6 +322,8 @@ enum Icon {
     Boards,
     History,
     Settings,
+    Sun,
+    Moon,
 }
 
 impl Icon {
@@ -272,6 +362,38 @@ impl Icon {
                 for (y, knob) in [(-5.0, -2.0), (0.0, 3.0), (5.0, -1.0)] {
                     painter.line_segment([point(-7.0, y), point(7.0, y)], stroke);
                     painter.circle_filled(point(knob, y), 2.5, color);
+                }
+            }
+            Self::Sun => {
+                painter.circle_stroke(center, 3.0, stroke);
+                for ray in 0..8 {
+                    let angle = ray as f32 * std::f32::consts::TAU / 8.0;
+                    let direction = vec2(angle.cos(), angle.sin());
+                    painter
+                        .line_segment([center + direction * 5.0, center + direction * 7.0], stroke);
+                }
+            }
+            Self::Moon => {
+                for points in [
+                    [
+                        point(0.0, -7.0),
+                        point(-11.0, -4.0),
+                        point(-7.0, 10.0),
+                        point(5.0, 5.0),
+                    ],
+                    [
+                        point(5.0, 5.0),
+                        point(-3.0, 6.0),
+                        point(-5.0, -2.0),
+                        point(0.0, -7.0),
+                    ],
+                ] {
+                    painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                        points,
+                        false,
+                        Color32::TRANSPARENT,
+                        stroke,
+                    ));
                 }
             }
         }
