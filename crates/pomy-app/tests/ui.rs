@@ -91,3 +91,60 @@ fn user_can_create_a_board_task_and_focus_it_from_the_board() {
         1
     );
 }
+
+#[test]
+fn task_editor_updates_description_and_estimate() {
+    use pomy::Command;
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 100_000,
+    };
+    engine
+        .dispatch(Command::AddBoard("Work".into()), now)
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: "Outline".into(),
+            },
+            now,
+        )
+        .unwrap();
+    let mut harness = Harness::new_ui_state(
+        move |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state.1.dispatch(command, now).unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    harness.get_by_label("Edit").click();
+    harness.run();
+    harness.get_by_label("Description (Markdown)").focus();
+    harness
+        .get_by_label("Description (Markdown)")
+        .type_text("**First** draft");
+    harness.run();
+    harness.get_by_label("Save task").click();
+    harness.run();
+    assert_eq!(
+        harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .boards
+            .tasks
+            .values()
+            .next()
+            .unwrap()
+            .description,
+        "**First** draft"
+    );
+}

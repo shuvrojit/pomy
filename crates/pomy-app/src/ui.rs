@@ -19,6 +19,7 @@ pub struct UiState {
     board_name: String,
     task_title: String,
     board: Option<uuid::Uuid>,
+    editor: Option<pomy_core::Task>,
 }
 
 impl UiState {
@@ -91,6 +92,46 @@ impl UiState {
                     }
                 });
             });
+        if let Some(task) = &mut self.editor {
+            let mut close = false;
+            egui::Window::new("Edit task")
+                .collapsible(false)
+                .default_width(480.0)
+                .show(ui.ctx(), |ui| {
+                    let label = ui.label("Title");
+                    ui.text_edit_singleline(&mut task.title)
+                        .labelled_by(label.id);
+                    let label = ui.label("Description (Markdown)");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut task.description)
+                            .desired_rows(5)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .labelled_by(label.id);
+                    ui.horizontal(|ui| {
+                        ui.label("Estimate in minutes");
+                        ui.add(egui::DragValue::new(&mut task.estimate_minutes).range(0..=100_000));
+                    });
+                    ui.collapsing("Preview", |ui| markdown(ui, &task.description));
+                    ui.horizontal(|ui| {
+                        if ui.button("Save task").clicked() {
+                            commands.push(Command::EditTask {
+                                id: task.id,
+                                title: task.title.clone(),
+                                description: task.description.clone(),
+                                estimate: task.estimate_minutes,
+                            });
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            if close {
+                self.editor = None;
+            }
+        }
         commands
     }
     fn boards(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, commands: &mut Vec<Command>) {
@@ -160,6 +201,9 @@ impl UiState {
                                         ui.set_width(210.0);
                                         ui.label(RichText::new(&task.title).strong());
                                         ui.small(format!("{} min estimate", task.estimate_minutes));
+                                        if ui.button("Edit").clicked() {
+                                            self.editor = Some(task.clone());
+                                        }
                                         if ui.button("Focus").clicked() {
                                             commands.push(Command::FocusTask(task.id));
                                             self.page = Page::Timer;
@@ -289,4 +333,37 @@ pub fn mode_name(mode: Mode) -> &'static str {
         Mode::ShortBreak => "SHORT BREAK",
         Mode::LongBreak => "LONG BREAK",
     }
+}
+
+fn markdown(ui: &mut egui::Ui, text: &str) {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let mut job = egui::text::LayoutJob::default();
+    let mut bold = false;
+    let mut italic = false;
+    for event in Parser::new(text) {
+        match event {
+            Event::Start(Tag::Strong | Tag::Heading { .. }) => bold = true,
+            Event::End(TagEnd::Strong) => bold = false,
+            Event::Start(Tag::Emphasis) => italic = true,
+            Event::End(TagEnd::Emphasis) => italic = false,
+            Event::Text(t) | Event::Code(t) => job.append(
+                &t,
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::proportional(if bold { 17.0 } else { 14.0 }),
+                    color: ui.visuals().text_color(),
+                    italics: italic,
+                    ..Default::default()
+                },
+            ),
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::End(TagEnd::Paragraph | TagEnd::Item | TagEnd::Heading(_)) => {
+                bold = false;
+                job.append("\n", 0.0, egui::TextFormat::default());
+            }
+            _ => {}
+        }
+    }
+    ui.label(job);
 }
