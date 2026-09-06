@@ -31,6 +31,53 @@ Diagnostics print capability states with activity capture off. A data directory 
 one active writer. If a second instance reports that the directory is in use, open
 the running instance from its tray menu.
 
+## Local installation (Linux)
+
+With the build dependencies above, GNU Make, and Python 3 installed, run:
+
+```sh
+make install
+~/.local/bin/pomy
+```
+
+This builds the locked release version and installs it for the current user, without
+`sudo`. Pomy also appears in the application menu. The default installation contains:
+
+- Executable: `~/.local/bin/pomy`
+- Desktop launcher: `~/.local/share/applications/org.pomy.Pomy.desktop`
+- Icons: `~/.local/share/icons/hicolor/<size>/apps/org.pomy.Pomy.png`
+- License: `~/.local/share/doc/pomy/LICENSE`
+
+If `~/.local/bin` is in your `PATH`, you can launch it with `pomy`. The application-menu
+launcher uses the absolute installed path, so it does not depend on your shell's `PATH`.
+Run `make install` again to update the installed files. Executables are replaced
+atomically, without stopping or modifying a running process.
+
+Use an absolute `PREFIX` to change the installation location, or `DESTDIR` to stage
+the installation for inspection. Staging does not change the launcher's final path:
+
+```sh
+make install PREFIX="$HOME/apps/pomy"
+make install DESTDIR=/tmp/pomy-stage PREFIX=/usr/local
+```
+
+Custom prefixes place desktop files under `PREFIX/share`; that directory must be in
+your desktop's data search path for application-menu discovery. The default `~/.local`
+prefix uses the standard per-user location.
+
+| Command | Action |
+|---|---|
+| `make` / `make help` | List targets and overrides |
+| `make build` | Build `target/release-build/release/pomy` |
+| `make run` | Build and launch the release GUI |
+| `make fmt` | Format Rust sources |
+| `make check` | Check formatting and run Clippy with warnings denied |
+| `make test` | Run workspace and local installation tests |
+| `make test-install` | Test installation in disposable staging directories |
+
+Override `BUILD_DIR` to change the release build directory and `BUILD_JOBS` to change
+Cargo's parallelism (default: 2). Windows and macOS use the native packages described below.
+
 ## Workflows
 
 - **Timer:** 25-minute focus, 5-minute short break, 15-minute long break after four
