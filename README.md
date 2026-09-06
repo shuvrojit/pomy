@@ -61,6 +61,17 @@ make install PREFIX="$HOME/apps/pomy"
 make install DESTDIR=/tmp/pomy-stage PREFIX=/usr/local
 ```
 
+To uninstall, use the same prefix used for installation:
+
+```sh
+make uninstall                              # default: ~/.local
+make uninstall PREFIX="$HOME/apps/pomy"     # custom installation
+```
+
+Uninstall removes only the executable, desktop launcher, icons, and installed license.
+Your session database, preferences, and exported backups remain. If launch at login is
+enabled, turn it off in Pomy's Settings before uninstalling.
+
 Custom prefixes place desktop files under `PREFIX/share`; that directory must be in
 your desktop's data search path for application-menu discovery. The default `~/.local`
 prefix uses the standard per-user location.
@@ -70,6 +81,7 @@ prefix uses the standard per-user location.
 | `make` / `make help` | List targets and overrides |
 | `make build` | Build `target/release-build/release/pomy` |
 | `make run` | Build and launch the release GUI |
+| `make install` / `make uninstall` | Install or remove local application files |
 | `make fmt` | Format Rust sources |
 | `make check` | Check formatting and run Clippy with warnings denied |
 | `make test` | Run workspace and local installation tests |

@@ -35,13 +35,24 @@ def write_file(path, contents, mode):
 def main():
     if sys.platform != "linux":
         raise ValueError("Local desktop installation targets Linux; use native packages on other OSes")
-    if sys.argv[1:] != ["install"]:
-        raise ValueError("Usage: make install")
+    if sys.argv[1:] not in (["install"], ["uninstall"]):
+        raise ValueError("Usage: make install | make uninstall")
     prefix = Path(os.path.normpath(os.environ["POMY_INSTALL_PREFIX"]))
     if not prefix.is_absolute():
         raise ValueError("PREFIX must be an absolute path")
     stage = os.environ.get("POMY_INSTALL_DESTDIR", "")
     destination = Path(stage) / prefix.relative_to("/") if stage else prefix
+    if sys.argv[1] == "uninstall":
+        paths = [
+            "bin/pomy",
+            f"share/applications/{APP_ID}.desktop",
+            "share/doc/pomy/LICENSE",
+            *(f"share/icons/hicolor/{size}x{size}/apps/{APP_ID}.png" for size in ICON_SIZES),
+        ]
+        for relative in paths:
+            (destination / relative).unlink(missing_ok=True)
+        print(f"Uninstalled Pomy from {destination}; user records were preserved")
+        return
     executable = prefix / "bin/pomy"
     launcher = (
         "[Desktop Entry]\nType=Application\nName=Pomy\n"

@@ -12,7 +12,7 @@ export POMY_INSTALL_PREFIX := $(PREFIX)
 export POMY_INSTALL_DESTDIR := $(DESTDIR)
 export POMY_BUILD_DIR := $(BUILD_DIR)
 
-.PHONY: all help build run install fmt check test test-install
+.PHONY: all help build run install uninstall fmt check test test-install
 
 all: build
 
@@ -21,6 +21,7 @@ help:
 	  'make build        Build the release executable' \
 	  'make run          Build and launch the GUI' \
 	  'make install      Build and install locally on Linux (default: ~/.local)' \
+	  'make uninstall    Remove installed files while keeping user records' \
 	  'make fmt          Format Rust sources' \
 	  'make check        Check formatting and run strict Clippy' \
 	  'make test         Run Rust and installation tests' \
@@ -35,6 +36,9 @@ run: build
 
 install: build
 	$(PYTHON) scripts/install-local.py install
+
+uninstall:
+	$(PYTHON) scripts/install-local.py uninstall
 
 fmt:
 	$(CARGO) fmt --all

@@ -1,6 +1,5 @@
 """Exercise the public Makefile commands without installing into the user's home."""
 
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -66,6 +65,31 @@ class LocalInstallTests(unittest.TestCase):
                     icon = installed / f"share/icons/hicolor/{size}x{size}/apps/org.pomy.Pomy.png"
                     self.assertEqual(icon.read_bytes(), (ROOT / f"packaging/icons/{size}.png").read_bytes())
                 self.assertEqual((installed / "share/doc/pomy/LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
+
+    def test_uninstall_is_repeatable_and_preserves_records_and_other_applications(self):
+        prefix = Path("/opt/Pomy's tools 100%")
+        self.make("install", f"PREFIX={prefix}")
+        installed = self.installed(prefix)
+        keep = [
+            installed / "share/pomy/pomy.db",
+            installed / "share/Pomy/pomy.db",
+            installed / "share/applications/other.desktop",
+            installed / "share/icons/hicolor/256x256/apps/other.png",
+        ]
+        for path in keep:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("keep this file")
+        # Uninstallation must work even when the compiler and build tree are gone.
+        self.cargo.unlink()
+        self.make("uninstall", f"PREFIX={prefix}")
+        self.make("uninstall", f"PREFIX={prefix}")
+        self.assertFalse((installed / "bin/pomy").exists())
+        self.assertFalse((installed / "share/applications/org.pomy.Pomy.desktop").exists())
+        self.assertFalse((installed / "share/doc/pomy/LICENSE").exists())
+        for size in [32, 128, 256, 512]:
+            self.assertFalse((installed / f"share/icons/hicolor/{size}x{size}/apps/org.pomy.Pomy.png").exists())
+        for path in keep:
+            self.assertEqual(path.read_text(), "keep this file")
 
 
 if __name__ == "__main__":
