@@ -3,6 +3,35 @@ use pomy::{Engine, UiState};
 use pomy_core::{Phase, Stamp};
 
 #[test]
+fn sidebar_can_collapse_and_navigate_without_losing_the_selected_page() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    harness.get_by_label("Collapse sidebar").click();
+    harness.run();
+    harness.get_by_label("A place for your projects.");
+    harness.get_by_label("Expand sidebar");
+    harness.get_by_label("History").click();
+    harness.run();
+    harness.get_by_label("See where your time went.");
+    harness.get_by_label("Expand sidebar").click();
+    harness.run();
+    harness.get_by_label("Collapse sidebar");
+    harness.get_by_label("Timer").click();
+    harness.run();
+    harness.get_by_label("Start focus");
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();

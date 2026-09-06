@@ -2,6 +2,7 @@ use crate::{Command, Snapshot};
 use eframe::egui::{self, Color32, RichText, Vec2};
 use pomy_core::{Mode, Phase, Theme};
 mod history;
+mod navigation;
 mod settings;
 
 const ACCENT: Color32 = Color32::from_rgb(190, 76, 49);
@@ -19,6 +20,7 @@ pub enum Page {
 pub struct UiState {
     pub page: Page,
     pub desktop_status: Vec<(String, String)>,
+    navigation_collapsed: bool,
     board_name: String,
     task_title: String,
     board: Option<uuid::Uuid>,
@@ -58,38 +60,7 @@ impl UiState {
         } else {
             Color32::from_rgb(247, 246, 242)
         };
-        egui::Panel::left("navigation")
-            .exact_size(165.0)
-            .resizable(false)
-            .frame(egui::Frame::new().fill(background).inner_margin(18))
-            .show(ui, |ui| {
-                ui.add_space(14.0);
-                ui.label(RichText::new("pomy").size(32.0).strong().color(ACCENT));
-                ui.label(RichText::new("One task at a time.").small().weak());
-                ui.add_space(36.0);
-                for (page, label) in [
-                    (Page::Timer, "Timer"),
-                    (Page::Boards, "Boards"),
-                    (Page::History, "History"),
-                    (Page::Settings, "Settings"),
-                ] {
-                    if ui
-                        .add_sized(
-                            [125.0, 38.0],
-                            egui::Button::new(label).selected(self.page == page),
-                        )
-                        .clicked()
-                    {
-                        self.page = page;
-                        self.preferences = None;
-                        self.schedule = None;
-                    }
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.label(RichText::new("Stored on this device").small().weak());
-                    ui.label(RichText::new("POMY  /  0.1").small().weak());
-                });
-            });
+        self.navigation(ui, background);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(background).inner_margin(24))
             .show(ui, |ui| {
