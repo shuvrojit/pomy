@@ -1,0 +1,70 @@
+# Validation record
+
+Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
+Cross-compilation checks below verify Rust types; they do not execute another OS.
+
+## Automated checks
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Passed |
+| Workspace Clippy, all targets, warnings denied | Passed |
+| Workspace tests | 56 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
+| Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
+| Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
+| Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
+| Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
+| Optimized Linux release build | Passed with the locked dependency set |
+| Final Linux DEB | Archive inspected; packaged executable hash matches the release binary; executable mode, desktop entry, icons, license, and docs present |
+| Final Linux AppImage | Code and read-only data match the release executable; private Sway idle, four-screen keyboard navigation, and clean exit passed |
+
+Local packages and their SHA-256 checksums are in `artifacts/packages/`. These files
+are build outputs and are intentionally not committed. The local glibc 2.44 build is
+for this machine; use the native CI packaging workflow for an Ubuntu 24.04 baseline.
+The AppImage packager adds a relative library search path to its executable, so its
+whole-file executable hash differs from the unmodified DEB binary; code/data sections
+were compared directly after extraction.
+
+The Windows check uses the installed SQLite pkg-config metadata to avoid needing a
+Windows C linker for `cargo check`/Clippy. It does not produce a Windows executable:
+
+```sh
+LIBSQLITE3_SYS_USE_PKG_CONFIG=1 PKG_CONFIG_ALLOW_CROSS=1 cargo clippy -p pomy --target x86_64-pc-windows-gnu --locked -- -D warnings
+cargo clippy -p pomy-platform --target aarch64-apple-darwin --locked -- -D warnings
+cargo check -p pomy-platform --target x86_64-apple-darwin --locked
+```
+
+Tests cover countdown and interruption ordering, recovery, task switches and pauses,
+break cycles, extensions at expiry, imported counter overflow, privacy redaction,
+unknown observations, focus ratio/coverage, interval filtering, and board invariants.
+Real SQLite fixtures cover reopen, idempotence, write failure rollback/retry, backup
+replacement, malformed input rejection, and deletion. Ten egui interaction tests cover
+the primary user workflows. Native desktop integrations have both policy tests and
+OS-specific compilation checks; the policy tests do not prove a desktop service exists.
+
+## Native desktop acceptance
+
+The headless script uses a fresh runtime directory, a private D-Bus session, and an
+isolated Sway compositor with software GLES rendering. Its idle probe receives real
+Wayland events. It runs only Pomy and its fixture compositor, then closes them.
+It never changes another application's memory, attaches a debugger, or suspends the host.
+
+The following need interactive checks on each intended release desktop:
+
+| Scenario | Acceptance |
+|---|---|
+| Lock/sleep/resume | Active focus pauses; sleep is excluded; unlock does not resume automatically |
+| Tray and close | Timer continues when hidden; menu can show/pause/finish/quit; losing the tray host reveals the window |
+| Notifications and audio | Exactly one alert per durable completed phase; preferences control each channel independently |
+| Native shortcut conflict | Conflict appears in Settings; another application's binding is not removed |
+| Wayland portal approval | Approve, cancel, change, and revoke the shortcut; actual desktop binding is shown |
+| macOS Accessibility | Denied permission leaves title capture unavailable; explicit grant enables supported titles |
+| Login launch | Enable and disable only the current user's Pomy entry; launch preserves a custom data path |
+| Package install/uninstall | Icons and shortcuts work; uninstall preserves user records by default |
+| Unsupported Wayland capture | Timer/boards/history work; missing capture stays explicit with unknown coverage |
+
+Windows/macOS installers and runtime behavior have not been executed on this Linux
+host. Full application native compilation, tests, and packaging are configured in CI.
+No remote CI run is claimed. Signed/notarized distribution and Linux portability testing
+against older glibc versions are not part of these local results.

@@ -10,7 +10,7 @@ binariesDir = "target/release-build/release"
 outDir = "artifacts/packages"
 icons = ["packaging/icons/*.png"]
 licenseFile = "LICENSE"
-resources = ["LICENSE", "README.md"]
+resources = ["LICENSE", "README.md", "docs"]
 binaries = [{ path = "pomy", main = true }]
 
 [deb]

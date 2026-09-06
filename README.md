@@ -1,14 +1,152 @@
 # Pomy
 
-An offline Pomodoro timer, Kanban board, and desktop activity journal written in Rust.
+A native Rust Pomodoro timer, Kanban board, and private desktop activity journal.
+Inspired by [PomodoroLogger](https://github.com/zxch3n/PomodoroLogger), rebuilt with
+egui/eframe and SQLite. No account, server, telemetry, or network service is required.
 
-## Development
+## Run
 
-Rust 1.96 is pinned in `rust-toolchain.toml` (minimum supported version: 1.95).
+Install Rust with rustup; the repository pins Rust 1.96.0. Then:
 
 ```sh
-cargo test --workspace
-cargo run -p pomy
+cargo run -p pomy --locked
 ```
 
-See [the implementation record](docs/IMPLEMENTATION.md) for milestones and TDD evidence.
+On Ubuntu 24.04, install the development libraries first:
+
+```sh
+sudo apt-get install build-essential pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev libegl1-mesa-dev
+```
+
+Windows builds use the MSVC Rust toolchain and Visual Studio C++ Build Tools.
+macOS builds use Xcode Command Line Tools. OpenGL/EGL rendering is used on Linux;
+the application supports both X11 and Wayland windows.
+
+```sh
+cargo run -p pomy -- --data-dir /path/to/private-records
+cargo run -p pomy -- --diagnostics
+```
+
+Diagnostics print capability states with activity capture off. A data directory has
+one active writer. If a second instance reports that the directory is in use, open
+the running instance from its tray menu.
+
+## Workflows
+
+- **Timer:** 25-minute focus, 5-minute short break, 15-minute long break after four
+  completed focus sessions. Customize durations and automatic transitions in Settings.
+  Pause/resume, extend by 5 or 10 minutes, save partial work, discard, or change modes.
+- **Boards:** create projects, edit Markdown task descriptions and minute estimates,
+  search tasks, add/reorder columns, move cards by dragging or menu/buttons, and archive
+  or restore tasks and boards. One task receives focus time. Changing tasks splits the
+  recorded interval; completing or archiving the selected task continues unassigned.
+- **History:** daily, weekly, and monthly ranges; a calendar; board/task/app filters;
+  application totals; estimates versus actual time; and an ordered session timeline.
+  Pauses and repeated visits to an application retain their positions in history.
+- **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
+  and an optional global start/pause shortcut. Closing hides the window only when a
+  tray host is available. Quit pauses and saves active work.
+- **Data:** JSON backup and validated transactional restore, CSV export of a filtered
+  view, history deletion, and full reset. Restore creates a separate backup of the
+  previous data. Finish or discard the active timer before restore or deletion.
+
+## Privacy and accounting
+
+Application capture is off by default. Window-title capture requires its own opt-in.
+When enabled, Pomy samples the foreground application about once per second during
+running focus sessions. Excluded application names are matched without case sensitivity;
+their metadata is removed before persistence. Capture uses documented OS metadata APIs
+and compositor IPC. It does not read another process's memory, capture screenshots,
+record keystrokes, or infer projects from titles.
+
+Distraction rules are case-insensitive regular expressions, scoped globally or to a
+board. When both an app and a title pattern are present, both must match. Current rules
+are applied to historical observations. A needed but unavailable title stays unknown.
+
+**Focus ratio** is non-distracting time divided by classifiable active time. Detected
+idle time and unknown observations are shown separately. **Coverage** is the share of
+focus time with an observation, including detected idle time. Missing capture never
+becomes productive time. Idle detection begins at the configured threshold and does
+not retroactively rewrite earlier intervals.
+
+Detected screen lock, sleep, and session deactivation pause the timer. A missed
+heartbeat longer than five seconds also pauses it before recording that gap. Resume
+is manual. After a crash/restart, an active checkpoint opens paused; up to five seconds
+since the last successful checkpoint can be lost. Storage errors pause work and expose
+a retry action. Timing uses a suspend-inclusive monotonic clock; dates use local time.
+
+Data resides in `pomy.db` in the OS application-data directory (or `--data-dir`).
+SQLite uses WAL and full synchronous commits. The database and exported files are
+plain local data, protected by your OS account permissions, not application encryption.
+Turning capture off affects future records. Deletion does not delete independently
+exported backups or copies made by another program.
+
+## Desktop support
+
+| Desktop | Foreground capture | Idle / interruption support | Global shortcut |
+|---|---|---|---|
+| Windows | Native foreground application and optional window title | Native idle, session and power APIs | Native registration |
+| macOS | NSWorkspace; titles need Accessibility permission | Native idle, workspace sleep/session events; lock hint is limited | Native registration |
+| Linux X11 | EWMH/WM_CLASS and optional title | XScreenSaver idle; logind session and sleep reporting | X11 registration |
+| Hyprland / Sway | Native compositor IPC | `ext-idle-notify` where exposed; logind reporting | Desktop-approved portal |
+| Other Wayland desktops | Explicitly unavailable | Independent idle/lock/sleep probes can still work | Portal when supported |
+
+Capability states are visible in Settings. Permission denial, missing portals, absent
+tray hosts, and disconnected APIs are reported independently. Linux lock detection
+depends on the locker reporting to logind. Unsupported Wayland capture never falls
+back to XWayland. macOS title permission is requested only through the explicit button.
+On Windows, use the installed shortcut so the notification app identifier is registered.
+
+Linux is the locally exercised platform. Windows application types and macOS platform
+adapters have been checked from Linux; native runtime validation on those systems is
+still required. See [validation](docs/VALIDATION.md) for the exact boundary.
+
+## Build and test
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build -p pomy --release --locked --target-dir target/release-build
+```
+
+Tests use fake clocks/OS fixtures at system boundaries, real temporary SQLite databases,
+and egui interaction tests. Native Wayland validation needs `sway`, `grim`, `wtype`, and Mesa:
+
+```sh
+dbus-run-session -- sh scripts/test-wayland.sh
+POMY_UI_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+The script starts and stops its own isolated headless compositor. It does not stop or
+inspect existing applications. Screenshots are written to `artifacts/timer.png`,
+`boards.png`, `history.png`, and `settings.png`.
+
+## Packages
+
+After the release build above, install the pinned packager and choose your native format:
+
+```sh
+cargo install cargo-packager --version 0.11.8 --locked
+cargo packager --config Packager.toml --formats deb,appimage  # Linux
+cargo packager --config Packager.toml --formats nsis          # Windows
+cargo packager --config Packager.toml --formats app,dmg       # macOS
+```
+
+Outputs are under `artifacts/packages/`. The manual **Build unsigned packages** GitHub
+Actions workflow builds on each native OS and uploads artifacts; it does not publish a
+release. Set `MACOSX_DEPLOYMENT_TARGET=11.0` when building macOS. Packaging follows the
+[cargo-packager configuration](https://docs.crabnebula.dev/packager/configuration/).
+Its first run downloads packaging helpers. Icons can be regenerated with
+`cargo run -p pomy --example icons`.
+
+Packages are unsigned. There is no updater. Linux packages require a compatible glibc;
+build on the oldest distribution you support (CI uses Ubuntu 24.04). Locally produced
+packages reflect this build machine's libraries and are not a portability certification.
+
+Legacy Electron data import, cloud sync, screenshots, project inference, word clouds,
+and desktop-shell extensions are outside this version. The Rust implementation and
+original clock icon are licensed under [GPL-3.0-only](LICENSE).
+
+See [the implementation record](docs/IMPLEMENTATION.md) for the plan, module boundaries,
+and red/green evidence.
