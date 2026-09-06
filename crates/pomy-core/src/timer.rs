@@ -62,6 +62,13 @@ impl Timer {
     pub fn pause_reason(&self) -> Option<PauseReason> {
         self.pause_reason
     }
+    pub fn recover(&mut self) {
+        if matches!(self.phase, Phase::Running | Phase::Paused) {
+            self.phase = Phase::Paused;
+            self.pause_reason = Some(PauseReason::Recovery);
+        }
+        self.last = None;
+    }
     pub fn pause(&mut self, now: Stamp, reason: PauseReason) {
         self.tick(now);
         if self.phase == Phase::Running {
@@ -89,6 +96,13 @@ impl Timer {
     pub fn tick(&mut self, now: Stamp) {
         if self.phase == Phase::Running {
             if let Some(last) = self.last {
+                if now.monotonic_ms < last.monotonic_ms
+                    || now.monotonic_ms - last.monotonic_ms > 5_000
+                {
+                    self.phase = Phase::Paused;
+                    self.pause_reason = Some(PauseReason::SystemInterruption);
+                    return;
+                }
                 self.remaining_ms = self
                     .remaining_ms
                     .saturating_sub(now.monotonic_ms.saturating_sub(last.monotonic_ms));
