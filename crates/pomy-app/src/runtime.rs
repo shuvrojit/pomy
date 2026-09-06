@@ -1,0 +1,165 @@
+use crate::{Command, Engine, Snapshot};
+use pomy_platform::{Monitor, NativeSource, stamp};
+use std::{
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tokio::sync::watch;
+
+type Reply = mpsc::SyncSender<Result<Snapshot, String>>;
+enum Message {
+    Command(Command, Option<Reply>),
+    Shutdown(mpsc::SyncSender<Result<(), String>>),
+}
+
+pub struct Runtime {
+    sender: mpsc::Sender<Message>,
+    snapshots: watch::Receiver<Snapshot>,
+    stopped: Arc<AtomicBool>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl Runtime {
+    pub fn start(
+        path: impl AsRef<Path>,
+        wake: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> Result<Self, String> {
+        let mut engine = Engine::open(path)?;
+        let initial = engine.snapshot();
+        let preferences = Arc::new(Mutex::new((initial.state.preferences.clone(), false)));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let (sample_tx, sample_rx) = mpsc::sync_channel(1);
+        let sampler_stopped = stopped.clone();
+        let sampler_preferences = preferences.clone();
+        thread::Builder::new()
+            .name("pomy-desktop-observer".into())
+            .spawn(move || {
+                let mut monitor = Monitor::new(NativeSource::new());
+                while !sampler_stopped.load(Ordering::Relaxed) {
+                    let Ok(prefs) = sampler_preferences.lock().map(|prefs| {
+                        let mut settings = prefs.0.clone();
+                        settings.capture_activity &= prefs.1;
+                        settings
+                    }) else {
+                        break;
+                    };
+                    let sample = monitor.poll(&prefs);
+                    let _ = sample_tx.try_send((stamp(), sample));
+                    thread::sleep(Duration::from_secs(1));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        let (sender, receiver) = mpsc::channel();
+        let (snapshot_tx, snapshots) = watch::channel(initial);
+        let worker_stopped = stopped.clone();
+        let worker = thread::Builder::new()
+            .name("pomy-session-engine".into())
+            .spawn(move || {
+                let mut deadline = Instant::now() + Duration::from_secs(1);
+                loop {
+                    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    {
+                        Ok(Message::Command(command, reply)) => {
+                            let result = engine.dispatch(command, stamp());
+                            if let Some(reply) = reply {
+                                let _ = reply.send(result.map(|_| engine.snapshot()));
+                            }
+                        }
+                        Ok(Message::Shutdown(reply)) => {
+                            let result = engine.dispatch(Command::Pause, stamp());
+                            let _ = reply.send(result);
+                            break;
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            let _ = engine.dispatch(Command::Pause, stamp());
+                            break;
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                    if Instant::now() >= deadline {
+                        let now = stamp();
+                        let sample = sample_rx
+                            .try_iter()
+                            .last()
+                            .filter(|(observed, _)| {
+                                now.monotonic_ms.saturating_sub(observed.monotonic_ms) <= 2_000
+                            })
+                            .map(|(_, sample)| sample);
+                        let _ = engine.tick(now, sample);
+                        deadline = Instant::now() + Duration::from_secs(1);
+                    }
+                    let snapshot = engine.snapshot();
+                    if let Ok(mut prefs) = preferences.lock() {
+                        *prefs = (
+                            snapshot.state.preferences.clone(),
+                            snapshot.state.timer.phase() == pomy_core::Phase::Running
+                                && snapshot.state.timer.mode() == pomy_core::Mode::Focus,
+                        );
+                    }
+                    snapshot_tx.send_replace(snapshot);
+                    if let Some(wake) = &wake {
+                        wake();
+                    }
+                }
+                worker_stopped.store(true, Ordering::Relaxed);
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            sender,
+            snapshots,
+            stopped,
+            worker: Some(worker),
+        })
+    }
+    pub fn snapshot(&self) -> Snapshot {
+        self.snapshots.borrow().clone()
+    }
+    pub fn send(&self, command: Command) -> Result<(), String> {
+        self.sender
+            .send(Message::Command(command, None))
+            .map_err(|_| "Session service stopped".into())
+    }
+    pub fn request(&self, command: Command) -> Result<Snapshot, String> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        self.sender
+            .send(Message::Command(command, Some(sender)))
+            .map_err(|_| "Session service stopped")?;
+        receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| "Session service did not respond")?
+    }
+    pub fn shutdown(mut self) -> Result<(), String> {
+        self.stop()
+    }
+    fn stop(&mut self) -> Result<(), String> {
+        if self.worker.is_none() {
+            return Ok(());
+        }
+        let (sender, receiver) = mpsc::sync_channel(1);
+        self.sender
+            .send(Message::Shutdown(sender))
+            .map_err(|_| "Session service stopped")?;
+        let result = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| "Session service did not finish saving")?;
+        self.stopped.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.worker.take() {
+            worker
+                .join()
+                .map_err(|_| "Session service failed during shutdown")?;
+        }
+        result
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
