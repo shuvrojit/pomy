@@ -36,3 +36,5 @@ out of assertions. Scaffolding and documentation do not need artificial tests.
 
 Recorded below as each slice is completed. Cross-platform compilation and runtime
 checks are reported separately; a Linux check does not validate another OS.
+
+- Timer countdown: RED unresolved public timer API; GREEN one public behavior test passes.
