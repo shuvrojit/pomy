@@ -8,3 +8,21 @@ rust-version.workspace = true
 pomy-core.workspace = true
 pomy-storage.workspace = true
 pomy-platform.workspace = true
+eframe = { version = "0.36", default-features = false, features = ["glow", "x11", "wayland", "accesskit", "default_fonts"] }
+egui_plot = "0.37"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+directories = "6"
+fs2 = "0.4"
+rfd = "0.17"
+pulldown-cmark = "0.13"
+csv = "1"
+
+[dev-dependencies]
+egui_kittest = "0.36"
+tempfile.workspace = true

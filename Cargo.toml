@@ -23,3 +23,9 @@ tracing = "0.1"
 [profile.release]
 lto = "thin"
 strip = true
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
