@@ -24,6 +24,7 @@ pub struct Runtime {
     stopped: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
     alerts: Arc<Mutex<crate::AlertStatus>>,
+    interruptions: pomy_platform::InterruptionWatcher,
 }
 
 impl Runtime {
@@ -33,6 +34,11 @@ impl Runtime {
     ) -> Result<Self, String> {
         let mut engine = Engine::open(path)?;
         let initial = engine.snapshot();
+        let (sender, receiver) = mpsc::channel();
+        let event_sender = sender.clone();
+        let interruptions = pomy_platform::InterruptionWatcher::start(Arc::new(move |event| {
+            let _ = event_sender.send(Message::Command(Command::DesktopEvent(event), None));
+        }));
         let preferences = Arc::new(Mutex::new((initial.state.preferences.clone(), false)));
         let stopped = Arc::new(AtomicBool::new(false));
         let (sample_tx, sample_rx) = mpsc::sync_channel(1);
@@ -56,7 +62,6 @@ impl Runtime {
                 }
             })
             .map_err(|e| e.to_string())?;
-        let (sender, receiver) = mpsc::channel();
         let (snapshot_tx, snapshots) = watch::channel(initial);
         let worker_stopped = stopped.clone();
         let alerts = Arc::new(Mutex::new(crate::AlertStatus::default()));
@@ -143,10 +148,13 @@ impl Runtime {
             stopped,
             worker: Some(worker),
             alerts,
+            interruptions,
         })
     }
     pub fn snapshot(&self) -> Snapshot {
-        self.snapshots.borrow().clone()
+        let mut snapshot = self.snapshots.borrow().clone();
+        snapshot.capabilities.sleep = self.interruptions.capability();
+        snapshot
     }
     pub fn alert_status(&self) -> crate::AlertStatus {
         self.alerts.lock().map(|s| s.clone()).unwrap_or_default()

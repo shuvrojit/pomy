@@ -10,6 +10,7 @@ use uuid::Uuid;
 pub enum Command {
     Start,
     Toggle,
+    DesktopEvent(pomy_platform::DesktopEvent),
     Pause,
     Finish,
     Extend(u32),
@@ -92,6 +93,7 @@ pub struct Engine {
     completions: Vec<Session>,
     capabilities: Capabilities,
     locked: Option<bool>,
+    event_locked: Option<bool>,
 }
 
 impl Engine {
@@ -114,6 +116,7 @@ impl Engine {
             completions: Vec::new(),
             capabilities: Capabilities::default(),
             locked: None,
+            event_locked: None,
         })
     }
     pub fn snapshot(&self) -> Snapshot {
@@ -134,13 +137,25 @@ impl Engine {
         result
     }
     fn apply(&mut self, command: Command, now: Stamp) -> Result<(), String> {
-        if self.error.is_some() && !matches!(command, Command::RetrySave) {
+        if self.error.is_some() && !matches!(command, Command::RetrySave | Command::DesktopEvent(_))
+        {
             return Err("Resolve the storage error and retry saving before continuing".into());
         }
-        if matches!(command, Command::Start) && self.locked == Some(true) {
+        if matches!(command, Command::Start)
+            && (self.locked == Some(true) || self.event_locked == Some(true))
+        {
             return Err("Unlock the screen before starting".into());
         }
         match command {
+            Command::DesktopEvent(event) => match event {
+                pomy_platform::DesktopEvent::Pause(reason) => self.state.timer.pause(now, reason),
+                pomy_platform::DesktopEvent::LockChanged(locked) => {
+                    self.event_locked = locked;
+                    if locked == Some(true) {
+                        self.state.timer.pause(now, PauseReason::Locked);
+                    }
+                }
+            },
             Command::Toggle => {
                 return self.apply(
                     if self.state.timer.phase() == Phase::Running {
@@ -278,6 +293,9 @@ impl Engine {
     }
     pub fn tick(&mut self, now: Stamp, sample: Option<PlatformSample>) -> Result<(), String> {
         let before = self.state.timer.phase();
+        if self.event_locked == Some(true) {
+            self.state.timer.pause(now, PauseReason::Locked);
+        }
         let activity = if let Some(sample) = sample {
             if sample.locked == Some(true) {
                 self.state.timer.pause(now, PauseReason::Locked);

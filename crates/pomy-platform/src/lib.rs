@@ -7,6 +7,8 @@ mod environment;
 pub use environment::{Backend, DesktopEnvironment};
 mod monitor;
 pub use monitor::*;
+mod interruptions;
+pub use interruptions::{DesktopEvent, InterruptionWatcher};
 mod clock;
 pub use clock::stamp;
 #[cfg(target_os = "linux")]

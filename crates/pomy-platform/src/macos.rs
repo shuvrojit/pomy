@@ -13,6 +13,7 @@ unsafe extern "C" {
     static kAXTrustedCheckOptionPrompt: Cf;
     fn AXUIElementCreateApplication(pid: i32) -> Cf;
     fn AXUIElementCopyAttributeValue(element: Cf, attribute: Cf, value: *mut Cf) -> i32;
+    fn AXUIElementSetMessagingTimeout(element: Cf, timeout_seconds: f32) -> i32;
     fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
     fn CGSessionCopyCurrentDictionary() -> Cf;
 }
@@ -68,8 +69,13 @@ fn attribute(element: Cf, name: &str) -> Option<OwnedCf> {
     if element.is_null() || name.0.is_null() {
         return None;
     }
-    (unsafe { AXUIElementCopyAttributeValue(element, name.0, &mut value) } == 0 && !value.is_null())
-        .then_some(OwnedCf(value))
+    if unsafe { AXUIElementCopyAttributeValue(element, name.0, &mut value) } == 0
+        && !value.is_null()
+    {
+        Some(OwnedCf(value))
+    } else {
+        None
+    }
 }
 
 fn text(value: Cf) -> Option<String> {
@@ -134,6 +140,11 @@ impl DesktopSource for NativeSource {
             let title = if include_titles && unsafe { AXIsProcessTrusted() } != 0 {
                 let element =
                     OwnedCf(unsafe { AXUIElementCreateApplication(app.processIdentifier()) });
+                if !element.0.is_null() {
+                    unsafe {
+                        AXUIElementSetMessagingTimeout(element.0, 0.5);
+                    }
+                }
                 attribute(element.0, "AXFocusedWindow")
                     .and_then(|window| attribute(window.0, "AXTitle"))
                     .and_then(|title| text(title.0))

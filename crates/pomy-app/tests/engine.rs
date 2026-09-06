@@ -294,3 +294,40 @@ fn desktop_toggle_actions_are_serialized_against_current_timer_state() {
     engine.dispatch(Command::Finish, at(11)).unwrap();
     assert_eq!(engine.snapshot().history[0].duration_ms, 3_000);
 }
+
+#[test]
+fn native_sleep_and_lock_events_pause_even_between_heartbeat_ticks() {
+    use pomy_core::PauseReason;
+    use pomy_platform::DesktopEvent;
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    engine
+        .dispatch(
+            Command::DesktopEvent(DesktopEvent::Pause(PauseReason::Sleeping)),
+            at(1),
+        )
+        .unwrap();
+    engine.tick(at(3), None).unwrap();
+    assert_eq!(engine.snapshot().state.timer.remaining_ms(), 1_499_000);
+    assert_eq!(
+        engine.snapshot().state.timer.pause_reason(),
+        Some(PauseReason::Sleeping)
+    );
+    engine
+        .dispatch(
+            Command::DesktopEvent(DesktopEvent::LockChanged(Some(true))),
+            at(3),
+        )
+        .unwrap();
+    assert!(engine.dispatch(Command::Start, at(3)).is_err());
+    engine
+        .dispatch(
+            Command::DesktopEvent(DesktopEvent::LockChanged(Some(false))),
+            at(4),
+        )
+        .unwrap();
+    engine.dispatch(Command::Start, at(4)).unwrap();
+    engine.dispatch(Command::Finish, at(5)).unwrap();
+    assert_eq!(engine.snapshot().history[0].duration_ms, 2_000);
+}
