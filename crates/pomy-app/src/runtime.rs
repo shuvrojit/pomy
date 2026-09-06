@@ -23,6 +23,7 @@ pub struct Runtime {
     snapshots: watch::Receiver<Snapshot>,
     stopped: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
+    alerts: Arc<Mutex<crate::AlertStatus>>,
 }
 
 impl Runtime {
@@ -58,6 +59,24 @@ impl Runtime {
         let (sender, receiver) = mpsc::channel();
         let (snapshot_tx, snapshots) = watch::channel(initial);
         let worker_stopped = stopped.clone();
+        let alerts = Arc::new(Mutex::new(crate::AlertStatus::default()));
+        let alert_status = alerts.clone();
+        let alert_wake = wake.clone();
+        let (alert_tx, alert_rx) = mpsc::channel::<crate::CompletionAlert>();
+        thread::Builder::new()
+            .name("pomy-completion-alerts".into())
+            .spawn(move || {
+                while let Ok(alert) = alert_rx.recv() {
+                    let result = alert.deliver();
+                    if let Ok(mut status) = alert_status.lock() {
+                        *status = result;
+                    }
+                    if let Some(wake) = &alert_wake {
+                        wake();
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
         let worker = thread::Builder::new()
             .name("pomy-session-engine".into())
             .spawn(move || {
@@ -95,6 +114,14 @@ impl Runtime {
                         deadline = Instant::now() + Duration::from_secs(1);
                     }
                     let snapshot = engine.snapshot();
+                    for session in engine.take_completions() {
+                        if let Some(alert) = crate::CompletionAlert::for_session(
+                            &session,
+                            &snapshot.state.preferences,
+                        ) {
+                            let _ = alert_tx.send(alert);
+                        }
+                    }
                     if let Ok(mut prefs) = preferences.lock() {
                         *prefs = (
                             snapshot.state.preferences.clone(),
@@ -115,10 +142,14 @@ impl Runtime {
             snapshots,
             stopped,
             worker: Some(worker),
+            alerts,
         })
     }
     pub fn snapshot(&self) -> Snapshot {
         self.snapshots.borrow().clone()
+    }
+    pub fn alert_status(&self) -> crate::AlertStatus {
+        self.alerts.lock().map(|s| s.clone()).unwrap_or_default()
     }
     pub fn send(&self, command: Command) -> Result<(), String> {
         self.sender
