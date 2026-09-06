@@ -63,6 +63,12 @@ impl<S: DesktopSource> Monitor<S> {
         let locked = self.source.locked();
         let idle = self.source.idle_ms();
         let mut capabilities = self.source.capabilities();
+        if idle.is_none() && capabilities.idle == Capability::Available {
+            capabilities.idle = Capability::Unavailable("Idle query did not respond".into());
+        }
+        if locked.is_none() && capabilities.lock == Capability::Available {
+            capabilities.lock = Capability::Unavailable("Screen lock query did not respond".into());
+        }
         let activity = if !preferences.capture_activity || locked == Some(true) {
             Activity::Unknown(
                 if locked == Some(true) {
