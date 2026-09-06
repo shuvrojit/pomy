@@ -61,6 +61,14 @@ pub enum Command {
     ConfigureTimer(TimerSettings),
     Preferences(pomy_core::Preferences),
     RetrySave,
+    ExportBackup(std::path::PathBuf),
+    RestoreBackup(std::path::PathBuf),
+    ExportCsv {
+        path: std::path::PathBuf,
+        query: pomy_core::HistoryQuery,
+    },
+    DeleteHistory,
+    DeleteAll,
 }
 
 #[derive(Clone, Debug)]
@@ -216,6 +224,44 @@ impl Engine {
                 self.state = candidate;
             }
             Command::RetrySave => {}
+            Command::ExportBackup(path) => {
+                self.persist(now)?;
+                let json = self.store.export_json().map_err(|e| e.to_string())?;
+                crate::data::write_export(&path, json.as_bytes(), "json")?;
+                self.notice = Some(format!("Backup saved to {}", path.display()));
+                return Ok(());
+            }
+            Command::RestoreBackup(path) => {
+                if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 256 * 1024 * 1024 {
+                    return Err("Backup exceeds the 256 MiB import limit".into());
+                }
+                let json = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+                let result = self.store.restore_json(&json).map_err(|e| e.to_string())?;
+                self.reload()?;
+                self.notice = Some(format!(
+                    "Backup restored. Previous data saved to {}",
+                    result.previous_backup.display()
+                ));
+                return Ok(());
+            }
+            Command::ExportCsv { path, query } => {
+                let bytes = crate::data::csv(&self.state, &query.select(&self.history))?;
+                crate::data::write_export(&path, &bytes, "csv")?;
+                self.notice = Some(format!("CSV saved to {}", path.display()));
+                return Ok(());
+            }
+            Command::DeleteHistory => {
+                self.store.delete_history().map_err(|e| e.to_string())?;
+                self.reload()?;
+                self.notice = Some("Session history deleted. Exported backup files are separate and remain where you saved them.".into());
+                return Ok(());
+            }
+            Command::DeleteAll => {
+                self.store.delete_all().map_err(|e| e.to_string())?;
+                self.reload()?;
+                self.notice = Some("Application data reset. Exported backup files are separate and remain where you saved them.".into());
+                return Ok(());
+            }
         }
         self.persist(now)
     }
@@ -245,6 +291,13 @@ impl Engine {
     }
     pub fn take_completions(&mut self) -> Vec<Session> {
         std::mem::take(&mut self.completions)
+    }
+    fn reload(&mut self) -> Result<(), String> {
+        self.state = self.store.load().map_err(|e| e.to_string())?;
+        self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);
+        self.pending.clear();
+        self.completions.clear();
+        Ok(())
     }
     fn persist(&mut self, now: Stamp) -> Result<(), String> {
         self.pending.extend(self.state.timer.take_finished());
