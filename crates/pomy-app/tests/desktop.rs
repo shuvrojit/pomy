@@ -51,3 +51,17 @@ fn login_entry_preserves_paths_with_spaces_and_removes_only_its_own_file() {
     assert!(!path.exists());
     assert!(other.exists());
 }
+
+#[test]
+fn shortcut_preferences_translate_to_the_portal_spec_and_reject_invalid_keys() {
+    assert_eq!(
+        pomy::portal_shortcut_trigger("Ctrl+Shift+Space").unwrap(),
+        "CTRL+SHIFT+space"
+    );
+    assert_eq!(
+        pomy::portal_shortcut_trigger("Ctrl+Alt+Enter").unwrap(),
+        "CTRL+ALT+Return"
+    );
+    assert_eq!(pomy::portal_shortcut_trigger("Ctrl+K").unwrap(), "CTRL+k");
+    assert!(pomy::portal_shortcut_trigger("not a shortcut").is_err());
+}

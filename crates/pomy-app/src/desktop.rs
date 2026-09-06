@@ -3,6 +3,10 @@ use pomy_core::{Phase, Preferences};
 use pomy_platform::Capability;
 use std::sync::{Arc, Mutex, mpsc};
 mod autostart;
+mod shortcuts;
+pub use shortcuts::portal_shortcut_trigger;
+#[cfg(target_os = "linux")]
+mod portal;
 #[cfg(target_os = "linux")]
 pub use autostart::install_login_entry;
 
@@ -61,6 +65,7 @@ pub struct DesktopControls {
     last_title: String,
     login: mpsc::Sender<bool>,
     applied_login: Option<bool>,
+    shortcuts: shortcuts::Shortcuts,
 }
 
 impl DesktopControls {
@@ -72,6 +77,7 @@ impl DesktopControls {
             wake();
         });
         let login = autostart::worker(directory, status.clone(), action.clone());
+        let shortcuts = shortcuts::Shortcuts::new(status.clone(), action.clone());
         let tray = native_tray::NativeTray::new(action, status.clone());
         Self {
             tray,
@@ -80,6 +86,7 @@ impl DesktopControls {
             last_title: String::new(),
             login,
             applied_login: None,
+            shortcuts,
         }
     }
     pub fn status(&self) -> DesktopStatus {
@@ -89,6 +96,8 @@ impl DesktopControls {
         self.events.try_iter().collect()
     }
     pub fn update(&mut self, snapshot: &Snapshot) {
+        self.shortcuts
+            .update(&snapshot.state.preferences.global_shortcut);
         let enabled = snapshot.state.preferences.launch_at_login;
         if self.applied_login != Some(enabled) {
             if self.applied_login.is_some() || enabled {
