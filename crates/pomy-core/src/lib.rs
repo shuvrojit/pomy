@@ -5,11 +5,15 @@ mod boards;
 pub use boards::*;
 mod activity;
 pub use activity::*;
+mod preferences;
+pub use preferences::*;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct AppState {
     pub boards: BoardBook,
     pub timer: Timer,
+    #[serde(default)]
+    pub preferences: Preferences,
 }
 
 impl Default for AppState {
@@ -17,6 +21,7 @@ impl Default for AppState {
         Self {
             boards: BoardBook::default(),
             timer: Timer::new(TimerSettings::default()),
+            preferences: Preferences::default(),
         }
     }
 }
