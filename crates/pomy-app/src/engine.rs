@@ -1,4 +1,7 @@
-use pomy_core::{AppState, PauseReason, Phase, Session, Stamp};
+use pomy_core::{
+    Activity, AppState, PauseReason, Phase, Session, SessionOutcome, Stamp, TimerSettings,
+};
+use pomy_platform::{Capabilities, PlatformSample};
 use pomy_storage::Store;
 use std::{path::Path, sync::Arc};
 
@@ -8,6 +11,8 @@ pub enum Command {
     Pause,
     Finish,
     AddBoard(String),
+    ConfigureTimer(TimerSettings),
+    RetrySave,
 }
 
 #[derive(Clone, Debug)]
@@ -15,6 +20,7 @@ pub struct Snapshot {
     pub state: AppState,
     pub history: Arc<Vec<Session>>,
     pub error: Option<String>,
+    pub capabilities: Capabilities,
 }
 
 pub struct Engine {
@@ -23,6 +29,10 @@ pub struct Engine {
     store: Store,
     pending: Vec<Session>,
     error: Option<String>,
+    last_checkpoint_ms: u64,
+    completions: Vec<Session>,
+    capabilities: Capabilities,
+    locked: Option<bool>,
 }
 
 impl Engine {
@@ -40,6 +50,10 @@ impl Engine {
             store,
             pending: Vec::new(),
             error: None,
+            last_checkpoint_ms: 0,
+            completions: Vec::new(),
+            capabilities: Capabilities::default(),
+            locked: None,
         })
     }
     pub fn snapshot(&self) -> Snapshot {
@@ -47,9 +61,16 @@ impl Engine {
             state: self.state.clone(),
             history: self.history.clone(),
             error: self.error.clone(),
+            capabilities: self.capabilities.clone(),
         }
     }
     pub fn dispatch(&mut self, command: Command, now: Stamp) -> Result<(), String> {
+        if self.error.is_some() && !matches!(command, Command::RetrySave) {
+            return Err("Resolve the storage error and retry saving before continuing".into());
+        }
+        if matches!(command, Command::Start) && self.locked == Some(true) {
+            return Err("Unlock the screen before starting".into());
+        }
         match command {
             Command::Start => match self.state.timer.phase() {
                 Phase::Paused => self.state.timer.resume(now)?,
@@ -64,8 +85,37 @@ impl Engine {
             Command::AddBoard(name) => {
                 self.state.boards.add_board(&name)?;
             }
+            Command::ConfigureTimer(settings) => self.state.timer.configure(settings)?,
+            Command::RetrySave => {}
         }
         self.persist(now)
+    }
+    pub fn tick(&mut self, now: Stamp, sample: Option<PlatformSample>) -> Result<(), String> {
+        let before = self.state.timer.phase();
+        let activity = if let Some(sample) = sample {
+            if sample.locked == Some(true) {
+                self.state.timer.pause(now, PauseReason::Locked);
+            } else if self.locked.is_some() && sample.locked.is_none() {
+                self.state.timer.pause(now, PauseReason::SystemInterruption);
+            }
+            self.locked = sample.locked;
+            self.capabilities = sample.capabilities;
+            self.state.preferences.protect(sample.activity)
+        } else {
+            Activity::Unknown("Waiting for an activity observation".into())
+        };
+        self.state.timer.observe(activity, now);
+        self.pending.extend(self.state.timer.take_finished());
+        if !self.pending.is_empty()
+            || before != self.state.timer.phase()
+            || now.monotonic_ms.saturating_sub(self.last_checkpoint_ms) >= 5_000
+        {
+            self.persist(now)?;
+        }
+        Ok(())
+    }
+    pub fn take_completions(&mut self) -> Vec<Session> {
+        std::mem::take(&mut self.completions)
     }
     fn persist(&mut self, now: Stamp) -> Result<(), String> {
         self.pending.extend(self.state.timer.take_finished());
@@ -76,9 +126,16 @@ impl Engine {
         }
         if !self.pending.is_empty() {
             self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);
+            self.completions.extend(
+                self.pending
+                    .iter()
+                    .filter(|s| s.outcome == SessionOutcome::Completed)
+                    .cloned(),
+            );
             self.pending.clear();
         }
         self.error = None;
+        self.last_checkpoint_ms = now.monotonic_ms;
         Ok(())
     }
 }
