@@ -50,6 +50,7 @@ impl UiState {
         egui::Panel::left("navigation")
             .exact_size(if collapsed { 92.0 } else { 232.0 })
             .resizable(false)
+            .show_separator_line(false)
             .frame(egui::Frame::new().fill(background).inner_margin(12))
             .show(ui, |ui| {
                 let card = egui::Frame::new()
