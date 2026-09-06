@@ -1,0 +1,46 @@
+name: Build unsigned packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            formats: deb,appimage
+          - os: windows-latest
+            formats: nsis
+          - os: macos-latest
+            formats: app,dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target/release-build'
+      - name: Linux development libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev libegl1-mesa-dev
+      - run: cargo test --workspace --locked
+      - run: cargo build -p pomy --release --locked --target-dir target/release-build
+      - run: cargo install cargo-packager --version 0.11.8 --locked
+      - run: cargo packager --config Packager.toml --formats ${{ matrix.formats }}
+      - name: Archive macOS app while preserving permissions
+        if: runner.os == 'macOS'
+        run: tar -czf artifacts/packages/Pomy.app.tar.gz -C artifacts/packages Pomy.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pomy-${{ matrix.os }}-unsigned
+          path: |
+            artifacts/packages/*.deb
+            artifacts/packages/*.AppImage
+            artifacts/packages/*.exe
+            artifacts/packages/*.dmg
+            artifacts/packages/*.tar.gz
+          if-no-files-found: error

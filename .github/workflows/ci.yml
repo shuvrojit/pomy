@@ -17,8 +17,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Linux development libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev sway grim libegl1-mesa-dev
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo build -p pomy --release --locked
+      - run: cargo build -p pomy --release --locked --target-dir target/release-build
+      - name: Native Wayland idle and desktop smoke test
+        if: runner.os == 'Linux'
+        env:
+          POMY_UI_SMOKE: '1'
+          POMY_BINARY: target/release-build/release/pomy
+        run: dbus-run-session -- sh scripts/test-wayland.sh
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: linux-desktop-smoke
+          path: artifacts/timer.png

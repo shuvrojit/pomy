@@ -3277,6 +3277,7 @@ dependencies = [
  "fs2",
  "futures-util",
  "global-hotkey",
+ "image",
  "ksni",
  "notify-rust",
  "pomy-core",

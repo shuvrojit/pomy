@@ -1,0 +1,28 @@
+name = "pomy"
+productName = "Pomy"
+version = "0.1.0"
+identifier = "org.pomy.Pomy"
+publisher = "Pomy contributors"
+authors = ["Pomy contributors"]
+description = "A private Pomodoro timer, Kanban board, and activity journal"
+category = "Productivity"
+binariesDir = "target/release-build/release"
+outDir = "artifacts/packages"
+icons = ["packaging/icons/*.png"]
+licenseFile = "LICENSE"
+resources = ["LICENSE", "README.md"]
+binaries = [{ path = "pomy", main = true }]
+
+[deb]
+section = "utils"
+priority = "optional"
+depends = ["libc6", "libgcc-s1", "libasound2 | libasound2t64", "libx11-6", "libxkbcommon0", "libwayland-client0", "libegl1", "libgl1"]
+desktopTemplate = "packaging/pomy.desktop.hbs"
+
+[macos]
+minimumSystemVersion = "11.0"
+
+[nsis]
+installMode = "currentUser"
+compression = "lzma"
+languages = ["English"]
