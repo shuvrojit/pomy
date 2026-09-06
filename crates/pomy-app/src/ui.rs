@@ -25,6 +25,7 @@ pub struct UiState {
     preferences: Option<pomy_core::Preferences>,
     schedule: Option<pomy_core::TimerSettings>,
     history: history::HistoryView,
+    confirmation: Option<(String, Command)>,
 }
 
 impl UiState {
@@ -136,6 +137,28 @@ impl UiState {
                 });
             if close {
                 self.editor = None;
+            }
+        }
+        if let Some((message, action)) = &self.confirmation {
+            let mut close = false;
+            egui::Modal::new(egui::Id::new("confirm_action")).show(ui.ctx(), |ui| {
+                ui.set_max_width(420.0);
+                ui.heading("Confirm this action");
+                ui.label(message);
+                ui.horizontal(|ui| {
+                    if ui.button("Confirm deletion").clicked() {
+                        commands.push(action.clone());
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+            });
+            if close {
+                self.confirmation = None;
+                self.preferences = None;
+                self.schedule = None;
             }
         }
         commands

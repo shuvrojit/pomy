@@ -218,3 +218,34 @@ fn history_displays_recorded_focus_and_coverage_instead_of_assuming_productivity
     harness.get_by_label("Focus ratio: —");
     harness.get_by_label("Coverage: 0%");
 }
+
+#[test]
+fn deleting_data_requires_a_second_explicit_confirmation() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    engine
+        .dispatch(pomy::Command::AddBoard("Keep until confirmed".into()), now)
+        .unwrap();
+    let mut harness = Harness::new_ui_state(
+        move |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state.1.dispatch(command, now).unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Data and backups").click();
+    harness.run();
+    harness.get_by_label("Delete all data").click();
+    harness.run();
+    assert_eq!(harness.state().1.snapshot().state.boards.boards.len(), 1);
+    harness.get_by_label("Confirm deletion").click();
+    harness.run();
+    assert!(harness.state().1.snapshot().state.boards.boards.is_empty());
+}

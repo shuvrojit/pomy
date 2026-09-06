@@ -30,6 +30,25 @@ impl UiState {
             }
         });
         ui.separator();
+        ui.collapsing("Data and backups", |ui| {
+            if ui.button("Export JSON backup").clicked()
+                && let Some(path) = rfd::FileDialog::new().add_filter("Pomy backup", &["json"]).set_file_name("pomy-backup.json").save_file() {
+                commands.push(Command::ExportBackup(path));
+            }
+            let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
+            ui.add_enabled_ui(stopped, |ui| {
+                if ui.button("Restore JSON backup").clicked()
+                    && let Some(path) = rfd::FileDialog::new().add_filter("Pomy backup", &["json"]).pick_file() {
+                    commands.push(Command::RestoreBackup(path));
+                }
+                ui.small("Restore validates the file and saves a backup of your current data before replacing it.");
+                ui.horizontal(|ui| {
+                    if ui.button("Delete history").clicked() { self.confirmation = Some(("Delete all recorded sessions? Boards and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory)); }
+                    if ui.button("Delete all data").clicked() { self.confirmation = Some(("Delete all sessions, boards, tasks, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll)); }
+                });
+            });
+            if !stopped { ui.label("Finish or discard the current session before restoring or deleting data."); }
+        });
         ui.collapsing("Privacy and distraction rules", |ui| {
             privacy(ui, prefs, snapshot)
         });
