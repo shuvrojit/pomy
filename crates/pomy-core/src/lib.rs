@@ -7,7 +7,9 @@ mod activity;
 pub use activity::*;
 mod preferences;
 pub use preferences::*;
+mod history;
 mod validation;
+pub use history::HistoryQuery;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct AppState {
