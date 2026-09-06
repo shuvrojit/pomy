@@ -1,6 +1,7 @@
 use crate::{Command, Snapshot};
 use eframe::egui::{self, Color32, RichText, Vec2};
 use pomy_core::{Mode, Phase, Theme};
+mod history;
 mod settings;
 
 const ACCENT: Color32 = Color32::from_rgb(205, 89, 61);
@@ -23,6 +24,7 @@ pub struct UiState {
     editor: Option<pomy_core::Task>,
     preferences: Option<pomy_core::Preferences>,
     schedule: Option<pomy_core::TimerSettings>,
+    history: history::HistoryView,
 }
 
 impl UiState {
@@ -92,9 +94,7 @@ impl UiState {
                 egui::ScrollArea::vertical().show(ui, |ui| match self.page {
                     Page::Timer => self.timer(ui, snapshot, &mut commands),
                     Page::Boards => self.boards(ui, snapshot, &mut commands),
-                    Page::History => {
-                        ui.heading("History");
-                    }
+                    Page::History => self.history.show(ui, snapshot, &mut commands),
                     Page::Settings => self.settings(ui, snapshot, &mut commands),
                 });
             });

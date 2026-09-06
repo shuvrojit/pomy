@@ -182,3 +182,39 @@ fn settings_require_separate_consent_for_activity_and_titles() {
     assert!(prefs.capture_activity);
     assert!(!prefs.capture_titles);
 }
+
+#[test]
+fn history_displays_recorded_focus_and_coverage_instead_of_assuming_productivity() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let ms = chrono::Local::now().timestamp_millis();
+    engine
+        .dispatch(
+            pomy::Command::Start,
+            Stamp {
+                monotonic_ms: 0,
+                unix_ms: ms,
+            },
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            pomy::Command::Finish,
+            Stamp {
+                monotonic_ms: 2_000,
+                unix_ms: ms + 2_000,
+            },
+        )
+        .unwrap();
+    let mut harness = Harness::new_ui_state(
+        |ui, state: &mut (UiState, Engine)| {
+            state.0.show(ui, &state.1.snapshot());
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("History").click();
+    harness.run();
+    harness.get_by_label("Focus time: 2 s");
+    harness.get_by_label("Focus ratio: —");
+    harness.get_by_label("Coverage: 0%");
+}
