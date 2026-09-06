@@ -214,6 +214,10 @@ fn board_creation_dialog_supports_cancel_and_keyboard_submission() {
     harness.get_by_label("Create a board").click();
     harness.run();
     assert!(harness.get_by_label("Board name").is_focused());
+    assert!(
+        harness.query_by_label("Create board").is_some(),
+        "Keep the submit action visible for empty board names"
+    );
     harness.key_press(eframe::egui::Key::Enter);
     harness.run();
     assert!(
@@ -275,6 +279,10 @@ fn tasks_can_be_added_directly_to_a_column_with_enter_and_cancelled_with_escape(
     harness.get_by_label("Add task to In Progress").click();
     harness.run();
     assert!(harness.get_by_label("Task title").is_focused());
+    assert!(
+        harness.query_by_label("Add task").is_some(),
+        "Keep the submit action visible for empty task titles"
+    );
     harness
         .get_by_label("Task title")
         .type_text("Prepare the outline");

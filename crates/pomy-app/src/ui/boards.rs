@@ -248,7 +248,8 @@ impl UiState {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(valid, |ui| {
-                    submit = valid && (primary_button(ui, "Create board").clicked() || enter);
+                    let clicked = primary_button(ui, "Create board").clicked();
+                    submit = valid && (clicked || enter);
                 });
                 cancel = ui.button("Cancel").clicked();
             });
@@ -732,7 +733,8 @@ impl UiState {
                 }
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(valid, |ui| {
-                        if valid && (primary_button(ui, "Add task").clicked() || enter) {
+                        let clicked = primary_button(ui, "Add task").clicked();
+                        if valid && (clicked || enter) {
                             commands.push(Command::AddTaskToColumn {
                                 column: column.id,
                                 title: std::mem::take(&mut self.task_title),
