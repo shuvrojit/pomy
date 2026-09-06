@@ -19,6 +19,7 @@ pub struct NativeSource {
     session_bus: Option<Connection>,
     session_path: Option<zbus::zvariant::OwnedObjectPath>,
     capabilities: Capabilities,
+    native_idle: Option<crate::wayland_idle::IdleMonitor>,
 }
 
 impl Default for NativeSource {
@@ -30,6 +31,9 @@ impl Default for NativeSource {
 impl NativeSource {
     pub fn new() -> Self {
         let environment = DesktopEnvironment::detect();
+        let native_idle = environment
+            .wayland
+            .then(crate::wayland_idle::IdleMonitor::start);
         let backend = environment.backend();
         let x11 = if backend == Backend::X11 {
             x11rb::connect(environment.display.as_deref())
@@ -89,6 +93,7 @@ impl NativeSource {
             session_bus,
             session_path,
             capabilities,
+            native_idle,
         }
     }
     fn x11_foreground(&self, include_titles: bool) -> Result<Activity, String> {
@@ -167,7 +172,13 @@ impl DesktopSource for NativeSource {
         }
     }
     fn idle_ms(&mut self) -> Option<u64> {
-        let idle = if let Some((connection, root)) = &self.x11 {
+        let idle = if let Some(idle) = self
+            .native_idle
+            .as_ref()
+            .and_then(|monitor| monitor.idle_ms())
+        {
+            Some(idle)
+        } else if let Some((connection, root)) = &self.x11 {
             connection
                 .screensaver_query_info(*root)
                 .ok()

@@ -3320,6 +3320,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "wayland-client",
+ "wayland-protocols",
  "windows 0.62.2",
  "x11rb",
  "zbus",

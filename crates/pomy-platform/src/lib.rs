@@ -14,6 +14,8 @@ pub use clock::stamp;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
+mod wayland_idle;
+#[cfg(target_os = "linux")]
 pub use linux::NativeSource;
 #[cfg(target_os = "windows")]
 mod windows;
