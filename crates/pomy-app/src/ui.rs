@@ -21,6 +21,7 @@ pub struct UiState {
     pub page: Page,
     pub desktop_status: Vec<(String, String)>,
     navigation_collapsed: bool,
+    focus_board_name: bool,
     board_name: String,
     task_title: String,
     board: Option<uuid::Uuid>,
@@ -150,8 +151,12 @@ impl UiState {
         ui.heading("A place for your projects.");
         ui.horizontal(|ui| {
             let label = ui.label("Board name");
-            ui.text_edit_singleline(&mut self.board_name)
+            let name = ui
+                .text_edit_singleline(&mut self.board_name)
                 .labelled_by(label.id);
+            if std::mem::take(&mut self.focus_board_name) {
+                name.request_focus();
+            }
             if ui
                 .add_enabled(
                     !self.board_name.trim().is_empty(),

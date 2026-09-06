@@ -82,6 +82,57 @@ fn sidebar_theme_controls_persist_in_both_sizes_without_changing_privacy_setting
 }
 
 #[test]
+fn new_board_shortcut_focuses_the_form_in_both_sidebar_sizes_at_minimum_window_size() {
+    for collapsed in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+        let mut harness = Harness::builder()
+            .with_size(eframe::egui::vec2(760.0, 560.0))
+            .build_ui_state(
+                |ui, state: &mut (UiState, Engine)| {
+                    for command in state.0.show(ui, &state.1.snapshot()) {
+                        state
+                            .1
+                            .dispatch(
+                                command,
+                                Stamp {
+                                    monotonic_ms: 0,
+                                    unix_ms: 0,
+                                },
+                            )
+                            .unwrap();
+                    }
+                },
+                (UiState::default(), engine),
+            );
+        if collapsed {
+            harness.get_by_label("Collapse sidebar").click();
+            harness.run();
+        }
+        assert!(
+            harness.query_by_label("New board").is_some(),
+            "The sidebar needs a new-board shortcut"
+        );
+        harness.get_by_label("New board").click();
+        harness.run();
+        assert!(harness.get_by_label("Board name").is_focused());
+        harness.get_by_label("Board name").type_text("Design");
+        harness.run();
+        harness.get_by_label("Create board").click();
+        harness.run();
+        assert_eq!(
+            harness.state().1.snapshot().state.boards.boards[0].name,
+            "Design"
+        );
+        harness.get_by_label(if collapsed {
+            "Expand sidebar"
+        } else {
+            "Collapse sidebar"
+        });
+    }
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();

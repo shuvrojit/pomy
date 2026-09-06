@@ -132,13 +132,18 @@ impl UiState {
                                 self.schedule = None;
                             }
                         }
-                        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                            if let Some(theme) = theme_switch(ui, collapsed, &palette) {
-                                let mut preferences = snapshot.state.preferences.clone();
-                                preferences.theme = theme;
-                                commands.push(Command::Preferences(preferences));
-                            }
-                        });
+                        let footer_height = if collapsed { 91.0 } else { 163.0 };
+                        ui.add_space((ui.available_height() - footer_height).max(16.0));
+                        if new_board(ui, collapsed, &palette).clicked() {
+                            self.page = Page::Boards;
+                            self.focus_board_name = true;
+                        }
+                        ui.add_space(12.0);
+                        if let Some(theme) = theme_switch(ui, collapsed, &palette) {
+                            let mut preferences = snapshot.state.preferences.clone();
+                            preferences.theme = theme;
+                            commands.push(Command::Preferences(preferences));
+                        }
                     });
                 // Keep the toggle inside the panel while letting it overlap the card edge.
                 let toggle = Rect::from_center_size(
@@ -185,6 +190,70 @@ impl UiState {
                 }
             });
     }
+}
+
+fn new_board(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Response {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), if collapsed { 40.0 } else { 112.0 }),
+        Sense::click(),
+    );
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "New board"));
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 8, palette.hover);
+    }
+    if !collapsed {
+        let outline = rect.shrink(0.5);
+        ui.painter().extend(egui::Shape::dashed_line(
+            &[
+                outline.left_top(),
+                outline.right_top(),
+                outline.right_bottom(),
+                outline.left_bottom(),
+                outline.left_top(),
+            ],
+            Stroke::new(1.0, palette.border),
+            4.0,
+            4.0,
+        ));
+    }
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 8, Stroke::new(1.5, palette.muted), StrokeKind::Inside);
+    }
+    let center = pos2(
+        rect.center().x,
+        if collapsed {
+            rect.center().y
+        } else {
+            rect.top() + 33.0
+        },
+    );
+    ui.painter()
+        .circle_filled(center, 15.0, Color32::from_rgb(49, 137, 245));
+    let stroke = Stroke::new(1.5, Color32::WHITE);
+    ui.painter()
+        .line_segment([center - vec2(5.0, 0.0), center + vec2(5.0, 0.0)], stroke);
+    ui.painter()
+        .line_segment([center - vec2(0.0, 5.0), center + vec2(0.0, 5.0)], stroke);
+    if !collapsed {
+        ui.painter().text(
+            pos2(rect.center().x, rect.top() + 66.0),
+            Align2::CENTER_CENTER,
+            "New board",
+            FontId::proportional(12.0),
+            palette.text,
+        );
+        ui.painter().text(
+            pos2(rect.center().x, rect.top() + 84.0),
+            Align2::CENTER_CENTER,
+            "Make room for your next idea",
+            FontId::proportional(10.0),
+            palette.muted,
+        );
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text("New board")
 }
 
 fn theme_switch(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Option<Theme> {
