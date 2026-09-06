@@ -159,3 +159,31 @@ fn switching_tasks_splits_focus_without_double_counting_or_counting_pauses() {
         5_000
     );
 }
+
+#[test]
+fn configured_automatic_transitions_start_breaks_but_invalid_durations_are_rejected() {
+    use pomy_core::Mode;
+    let mut timer = Timer::new(TimerSettings::default());
+    let invalid = TimerSettings {
+        focus_minutes: 0,
+        ..Default::default()
+    };
+    assert!(timer.configure(invalid).is_err());
+    timer
+        .configure(TimerSettings {
+            focus_minutes: 1,
+            auto_start: true,
+            ..Default::default()
+        })
+        .unwrap();
+    timer.start(at(0)).unwrap();
+    for seconds in 1..=60 {
+        timer.tick(at(seconds));
+    }
+    assert_eq!(
+        (timer.mode(), timer.phase(), timer.remaining_ms()),
+        (Mode::ShortBreak, Phase::Running, 300_000)
+    );
+    assert_eq!(timer.take_finished().len(), 1);
+    assert!(timer.configure(TimerSettings::default()).is_err());
+}

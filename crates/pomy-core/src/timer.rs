@@ -87,6 +87,8 @@ pub struct TimerSettings {
     pub short_break_minutes: u32,
     pub long_break_minutes: u32,
     pub long_break_every: u32,
+    #[serde(default)]
+    pub auto_start: bool,
 }
 
 impl Default for TimerSettings {
@@ -96,7 +98,21 @@ impl Default for TimerSettings {
             short_break_minutes: 5,
             long_break_minutes: 15,
             long_break_every: 4,
+            auto_start: false,
         }
+    }
+}
+
+impl TimerSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=180).contains(&self.focus_minutes)
+            || !(1..=60).contains(&self.short_break_minutes)
+            || !(1..=60).contains(&self.long_break_minutes)
+            || !(1..=12).contains(&self.long_break_every)
+        {
+            return Err("Focus must be 1–180 minutes, breaks 1–60, and cycle length 1–12".into());
+        }
+        Ok(())
     }
 }
 
@@ -115,6 +131,15 @@ pub struct Timer {
 }
 
 impl Timer {
+    pub fn configure(&mut self, settings: TimerSettings) -> Result<(), String> {
+        settings.validate()?;
+        if matches!(self.phase, Phase::Running | Phase::Paused) {
+            return Err("Stop the timer before changing its schedule".into());
+        }
+        self.settings = settings;
+        self.remaining_ms = self.duration();
+        Ok(())
+    }
     pub fn new(settings: TimerSettings) -> Self {
         Self {
             remaining_ms: u64::from(settings.focus_minutes) * 60_000,
@@ -317,6 +342,10 @@ impl Timer {
                 }
             }
             self.last = Some(now);
+            if self.phase == Phase::Completed && self.settings.auto_start {
+                let _ = self.next_phase();
+                let _ = self.start(now);
+            }
         }
     }
 }
