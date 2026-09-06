@@ -83,7 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let repaint = context.egui_ctx.clone();
             let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());
             let runtime = Runtime::start(database, Some(wake.clone()))?;
-            let desktop = DesktopControls::new(wake);
+            let desktop = DesktopControls::new(wake, directory.clone());
             Ok(Box::new(DesktopApp {
                 runtime,
                 view: UiState::default(),

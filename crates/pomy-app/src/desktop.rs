@@ -2,6 +2,9 @@ use crate::{Command, Snapshot};
 use pomy_core::{Phase, Preferences};
 use pomy_platform::Capability;
 use std::sync::{Arc, Mutex, mpsc};
+mod autostart;
+#[cfg(target_os = "linux")]
+pub use autostart::install_login_entry;
 
 #[cfg(target_os = "linux")]
 #[path = "desktop/tray_linux.rs"]
@@ -18,6 +21,7 @@ pub enum DesktopAction {
     Settings,
     Quit,
     TrayLost,
+    StatusChanged,
 }
 impl DesktopAction {
     pub fn command(self) -> Option<Command> {
@@ -55,22 +59,27 @@ pub struct DesktopControls {
     events: mpsc::Receiver<DesktopAction>,
     status: SharedStatus,
     last_title: String,
+    login: mpsc::Sender<bool>,
+    applied_login: Option<bool>,
 }
 
 impl DesktopControls {
-    pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(wake: Arc<dyn Fn() + Send + Sync>, directory: std::path::PathBuf) -> Self {
         let status = Arc::new(Mutex::new(DesktopStatus::default()));
         let (sender, events) = mpsc::channel();
         let action: ActionSink = Arc::new(move |event| {
             let _ = sender.send(event);
             wake();
         });
+        let login = autostart::worker(directory, status.clone(), action.clone());
         let tray = native_tray::NativeTray::new(action, status.clone());
         Self {
             tray,
             events,
             status,
             last_title: String::new(),
+            login,
+            applied_login: None,
         }
     }
     pub fn status(&self) -> DesktopStatus {
@@ -80,6 +89,19 @@ impl DesktopControls {
         self.events.try_iter().collect()
     }
     pub fn update(&mut self, snapshot: &Snapshot) {
+        let enabled = snapshot.state.preferences.launch_at_login;
+        if self.applied_login != Some(enabled) {
+            if self.applied_login.is_some() || enabled {
+                if self.login.send(enabled).is_err()
+                    && let Ok(mut status) = self.status.lock()
+                {
+                    status.autostart = Capability::Error("Login settings service stopped".into());
+                }
+            } else if let Ok(mut status) = self.status.lock() {
+                status.autostart = Capability::Unavailable("Disabled".into());
+            }
+            self.applied_login = Some(enabled);
+        }
         let timer = &snapshot.state.timer;
         let seconds = timer.remaining_ms().div_ceil(1000);
         let title = format!(

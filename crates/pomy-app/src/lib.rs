@@ -8,4 +8,6 @@ mod alerts;
 mod data;
 pub use alerts::{AlertStatus, CompletionAlert};
 mod desktop;
+#[cfg(target_os = "linux")]
+pub use desktop::install_login_entry;
 pub use desktop::{DesktopAction, DesktopControls, DesktopStatus, icon_rgba};

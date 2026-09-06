@@ -29,3 +29,25 @@ fn desktop_controls_never_hide_a_window_without_a_working_tray() {
         Some(Command::Finish)
     ));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn login_entry_preserves_paths_with_spaces_and_removes_only_its_own_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("config");
+    let executable = directory.path().join("My Apps/pomy");
+    let data = directory.path().join("focus% reports");
+    pomy::install_login_entry(&config, &executable, &data, true).unwrap();
+    let path = config.join("autostart/org.pomy.Pomy.desktop");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(&format!(
+        "Exec=\"{}\" \"--data-dir\" \"{}\"",
+        executable.display(),
+        data.display().to_string().replace('%', "%%")
+    )));
+    let other = config.join("autostart/another.desktop");
+    std::fs::write(&other, "another app").unwrap();
+    pomy::install_login_entry(&config, &executable, &data, false).unwrap();
+    assert!(!path.exists());
+    assert!(other.exists());
+}
