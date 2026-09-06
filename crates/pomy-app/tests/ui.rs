@@ -301,6 +301,64 @@ fn tasks_can_be_added_directly_to_a_column_with_enter_and_cancelled_with_escape(
 }
 
 #[test]
+fn search_explains_empty_results_and_preserves_the_selected_board() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let now = Stamp {
+        monotonic_ms: 0,
+        unix_ms: 0,
+    };
+    for (board_name, title) in [("Work", "Write notes"), ("Personal", "Plan dinner")] {
+        engine
+            .dispatch(pomy::Command::AddBoard(board_name.into()), now)
+            .unwrap();
+        let board = engine.snapshot().state.boards.boards.last().unwrap().id;
+        engine
+            .dispatch(
+                pomy::Command::AddTask {
+                    board,
+                    title: title.into(),
+                },
+                now,
+            )
+            .unwrap();
+    }
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Boards").click();
+    harness.run();
+    harness.get_by_label("Work").click();
+    harness.run();
+    harness.get_by_label("Search tasks").focus();
+    harness
+        .get_by_label("Search tasks")
+        .type_text("no matching task");
+    harness.run();
+    assert!(
+        harness.query_by_label("No tasks found").is_some(),
+        "An empty search needs an explanation"
+    );
+    harness.get_by_label("Clear search").click();
+    harness.run();
+    harness.get_by_label("Write notes");
+    assert!(harness.query_by_label("Plan dinner").is_none());
+    harness.get_by_label("Search tasks").focus();
+    harness.get_by_label("Search tasks").type_text("dinner");
+    harness.run();
+    harness.get_by_label("Plan dinner");
+    harness.get_by_label("Personal / Todo");
+    harness.get_by_label("Clear search").click();
+    harness.run();
+    harness.get_by_label("Write notes");
+}
+
+#[test]
 fn timer_buttons_start_and_pause_real_application_state() {
     let directory = tempfile::tempdir().unwrap();
     let engine = Engine::open(directory.path().join("pomy.db")).unwrap();

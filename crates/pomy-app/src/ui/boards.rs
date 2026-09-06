@@ -143,8 +143,45 @@ impl UiState {
             });
         }
         if !self.search.trim().is_empty() {
-            for task in book.search(self.search.trim()) {
-                ui.push_id(task.id, |ui| self.task_card(ui, snapshot, task, commands));
+            let matches = book.search(self.search.trim());
+            ui.add_space(18.0);
+            if matches.is_empty() {
+                egui::Frame::new().fill(colors.surface).corner_radius(12).inner_margin(24).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.heading("No tasks found");
+                    ui.label("Try a different title or description, or clear the search to return to your board.");
+                });
+            } else {
+                ui.heading("Search results");
+                ui.label(
+                    RichText::new(format!(
+                        "{} matching tasks across your boards",
+                        matches.len()
+                    ))
+                    .size(12.0)
+                    .color(colors.muted),
+                );
+                let columns = (ui.available_width() / 280.0).floor().clamp(1.0, 3.0) as usize;
+                for row in matches.chunks(columns) {
+                    ui.columns(columns, |uis| {
+                        for (ui, task) in uis.iter_mut().zip(row) {
+                            if let Some(board) = book.board(task.board_id)
+                                && let Some(column) =
+                                    board.columns.iter().find(|c| c.id == task.column_id)
+                            {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!("{} / {}", board.name, column.name))
+                                            .size(11.0)
+                                            .color(colors.muted),
+                                    )
+                                    .truncate(),
+                                );
+                            }
+                            self.task_card(ui, snapshot, task, commands);
+                        }
+                    });
+                }
             }
             return;
         }
