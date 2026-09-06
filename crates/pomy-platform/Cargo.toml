@@ -21,3 +21,6 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsA
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true

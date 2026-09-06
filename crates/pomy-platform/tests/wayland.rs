@@ -41,3 +41,43 @@ fn an_unknown_wayland_desktop_never_silently_uses_xwayland() {
     environment.sway_socket = None;
     assert_eq!(environment.backend(), Backend::X11);
 }
+
+#[cfg(unix)]
+#[test]
+fn sway_capture_uses_real_ipc_and_reports_disconnects() {
+    use pomy_platform::{DesktopEnvironment, WaylandSource};
+    use std::{
+        io::{Read, Write},
+        os::unix::net::UnixListener,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sway.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut connection, _) = listener.accept().unwrap();
+        let mut request = [0; 14];
+        connection.read_exact(&mut request).unwrap();
+        assert_eq!(&request, b"i3-ipc\0\0\0\0\x04\0\0\0");
+        let payload = br#"{"focused":true,"app_id":"Editor","name":"Pomy"}"#;
+        let mut response = b"i3-ipc".to_vec();
+        response.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        response.extend_from_slice(&4_u32.to_le_bytes());
+        response.extend_from_slice(payload);
+        connection.write_all(&response).unwrap();
+    });
+    let mut source = WaylandSource::new(DesktopEnvironment {
+        wayland: true,
+        display: None,
+        hyprland_socket: None,
+        sway_socket: Some(path),
+    });
+    assert_eq!(
+        source.sample().unwrap(),
+        Activity::App {
+            name: "Editor".into(),
+            title: Some("Pomy".into())
+        }
+    );
+    server.join().unwrap();
+    assert!(source.sample().is_err());
+}

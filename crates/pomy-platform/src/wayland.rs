@@ -44,3 +44,77 @@ fn focused(node: &Value) -> Option<Activity> {
     }
     None
 }
+
+#[cfg(unix)]
+pub struct WaylandSource {
+    environment: crate::DesktopEnvironment,
+}
+
+#[cfg(unix)]
+impl WaylandSource {
+    pub fn new(environment: crate::DesktopEnvironment) -> Self {
+        Self { environment }
+    }
+    pub fn sample(&mut self) -> Result<Activity, String> {
+        use crate::Backend;
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixStream,
+            time::Duration,
+        };
+        let backend = self.environment.backend();
+        let path = match backend {
+            Backend::Hyprland => self.environment.hyprland_socket.as_ref(),
+            Backend::Sway => self.environment.sway_socket.as_ref(),
+            _ => None,
+        }
+        .ok_or("Foreground capture is unavailable on this Wayland desktop")?;
+        let mut stream =
+            UnixStream::connect(path).map_err(|_| "Compositor connection is unavailable")?;
+        stream
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .map_err(|_| "Cannot set IPC timeout")?;
+        stream
+            .set_write_timeout(Some(Duration::from_millis(500)))
+            .map_err(|_| "Cannot set IPC timeout")?;
+        let mut payload = Vec::new();
+        match backend {
+            Backend::Hyprland => {
+                stream
+                    .write_all(b"j/activewindow")
+                    .map_err(|_| "Compositor request failed")?;
+                (&mut stream)
+                    .take(8 * 1024 * 1024)
+                    .read_to_end(&mut payload)
+                    .map_err(|_| "Compositor response timed out")?;
+                parse_hyprland(
+                    std::str::from_utf8(&payload).map_err(|_| "Invalid response encoding")?,
+                )
+            }
+            Backend::Sway => {
+                stream
+                    .write_all(b"i3-ipc\0\0\0\0\x04\0\0\0")
+                    .map_err(|_| "Compositor request failed")?;
+                let mut header = [0_u8; 14];
+                stream
+                    .read_exact(&mut header)
+                    .map_err(|_| "Compositor response is incomplete")?;
+                if &header[..6] != b"i3-ipc" || header[10..] != 4_u32.to_le_bytes() {
+                    return Err("Invalid Sway response header".into());
+                }
+                let size =
+                    u32::from_le_bytes(header[6..10].try_into().map_err(|_| "Invalid length")?)
+                        as usize;
+                if size > 8 * 1024 * 1024 {
+                    return Err("Compositor response exceeds the size limit".into());
+                }
+                payload.resize(size, 0);
+                stream
+                    .read_exact(&mut payload)
+                    .map_err(|_| "Compositor response is incomplete")?;
+                parse_sway(std::str::from_utf8(&payload).map_err(|_| "Invalid response encoding")?)
+            }
+            _ => Err("Unsupported compositor".into()),
+        }
+    }
+}
