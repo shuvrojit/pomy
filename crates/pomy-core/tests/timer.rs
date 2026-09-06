@@ -19,6 +19,23 @@ fn a_new_focus_session_counts_elapsed_time() {
 }
 
 #[test]
+fn an_imported_large_completion_counter_cannot_overflow_on_completion() {
+    let timer = Timer::new(TimerSettings {
+        focus_minutes: 1,
+        ..Default::default()
+    });
+    let mut checkpoint = serde_json::to_value(timer).unwrap();
+    checkpoint["completed_focuses"] = serde_json::json!(u32::MAX);
+    let mut timer: Timer = serde_json::from_value(checkpoint).unwrap();
+    timer.start(at(0)).unwrap();
+    for second in 1..=60 {
+        timer.tick(at(second));
+    }
+    assert_eq!(timer.phase(), Phase::Completed);
+    assert_eq!(timer.take_finished().len(), 1);
+}
+
+#[test]
 fn manual_pause_excludes_time_away_and_resume_continues() {
     let mut timer = Timer::new(TimerSettings::default());
     timer.start(at(0)).unwrap();

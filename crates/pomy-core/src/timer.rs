@@ -386,7 +386,7 @@ impl Timer {
                         self.finished.push(session);
                     }
                     if self.mode == Mode::Focus {
-                        self.completed_focuses += 1;
+                        self.completed_focuses = self.completed_focuses.saturating_add(1);
                     }
                     self.phase = Phase::Completed;
                 }
