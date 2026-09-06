@@ -1,6 +1,7 @@
 use crate::{Command, Snapshot};
 use eframe::egui::{self, Color32, RichText, Vec2};
 use pomy_core::{Mode, Phase, Theme};
+mod settings;
 
 const ACCENT: Color32 = Color32::from_rgb(205, 89, 61);
 
@@ -20,6 +21,8 @@ pub struct UiState {
     task_title: String,
     board: Option<uuid::Uuid>,
     editor: Option<pomy_core::Task>,
+    preferences: Option<pomy_core::Preferences>,
+    schedule: Option<pomy_core::TimerSettings>,
 }
 
 impl UiState {
@@ -63,6 +66,8 @@ impl UiState {
                         .clicked()
                     {
                         self.page = page;
+                        self.preferences = None;
+                        self.schedule = None;
                     }
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
@@ -81,15 +86,16 @@ impl UiState {
                         }
                     });
                 }
+                if let Some(notice) = &snapshot.notice {
+                    ui.colored_label(ACCENT, notice);
+                }
                 egui::ScrollArea::vertical().show(ui, |ui| match self.page {
                     Page::Timer => self.timer(ui, snapshot, &mut commands),
                     Page::Boards => self.boards(ui, snapshot, &mut commands),
                     Page::History => {
                         ui.heading("History");
                     }
-                    Page::Settings => {
-                        ui.heading("Settings");
-                    }
+                    Page::Settings => self.settings(ui, snapshot, &mut commands),
                 });
             });
         if let Some(task) = &mut self.editor {

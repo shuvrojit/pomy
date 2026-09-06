@@ -148,3 +148,37 @@ fn task_editor_updates_description_and_estimate() {
         "**First** draft"
     );
 }
+
+#[test]
+fn settings_require_separate_consent_for_activity_and_titles() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let mut harness = Harness::new_ui_state(
+        |ui, state: &mut (UiState, Engine)| {
+            for command in state.0.show(ui, &state.1.snapshot()) {
+                state
+                    .1
+                    .dispatch(
+                        command,
+                        Stamp {
+                            monotonic_ms: 0,
+                            unix_ms: 0,
+                        },
+                    )
+                    .unwrap();
+            }
+        },
+        (UiState::default(), engine),
+    );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness
+        .get_by_label("Record foreground applications during focus")
+        .click();
+    harness.run();
+    harness.get_by_label("Save preferences").click();
+    harness.run();
+    let prefs = harness.state().1.snapshot().state.preferences;
+    assert!(prefs.capture_activity);
+    assert!(!prefs.capture_titles);
+}
