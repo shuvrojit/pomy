@@ -9,6 +9,7 @@ pub(super) struct Shortcuts {
     native: Option<(GlobalHotKeyManager, HotKey)>,
     active_id: Arc<AtomicU64>,
     status: SharedStatus,
+    #[cfg(target_os = "linux")]
     action: ActionSink,
     applied: Option<Option<String>>,
     #[cfg(target_os = "linux")]
@@ -33,6 +34,7 @@ impl Shortcuts {
             native: None,
             active_id,
             status,
+            #[cfg(target_os = "linux")]
             action,
             applied: None,
             #[cfg(target_os = "linux")]

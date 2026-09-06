@@ -116,10 +116,10 @@ impl eframe::App for DesktopApp {
         let snapshot = self.runtime.snapshot();
         self.desktop.update(&snapshot);
         for action in self.desktop.poll() {
-            if let Some(command) = action.command() {
-                if let Err(error) = self.runtime.send(command) {
-                    self.error = Some(error);
-                }
+            if let Some(command) = action.command()
+                && let Err(error) = self.runtime.send(command)
+            {
+                self.error = Some(error);
             }
             match action {
                 DesktopAction::Show | DesktopAction::Settings => {

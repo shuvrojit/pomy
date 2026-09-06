@@ -89,8 +89,11 @@ impl DesktopSource for NativeSource {
             let result = if size as usize >= std::mem::size_of::<WTSINFOEXW>() && !buffer.is_null()
             {
                 let info = &*buffer.as_ptr().cast::<WTSINFOEXW>();
-                (info.Level == 1)
-                    .then(|| info.Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32)
+                if info.Level == 1 {
+                    Some(info.Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32)
+                } else {
+                    None
+                }
             } else {
                 None
             };
