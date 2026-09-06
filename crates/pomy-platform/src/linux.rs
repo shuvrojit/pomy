@@ -136,8 +136,7 @@ impl NativeSource {
         let class = property(AtomEnum::WM_CLASS.into())?;
         let name = class
             .split(|byte| *byte == 0)
-            .filter(|part| !part.is_empty())
-            .next_back()
+            .rfind(|part| !part.is_empty())
             .map(|s| String::from_utf8_lossy(s).into_owned())
             .unwrap_or_else(|| "Unknown application".into());
         let title = if include_titles {
