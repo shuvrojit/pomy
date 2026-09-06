@@ -42,7 +42,7 @@ impl Store {
         let connection = Connection::open(&path)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;",
         )?;
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version > 1 {
@@ -102,6 +102,33 @@ impl Store {
             state: self.load()?,
             sessions: self.sessions()?,
         })?)
+    }
+    pub fn delete_history(&mut self) -> Result<()> {
+        let mut state = self.stopped_state()?;
+        state.timer = pomy_core::Timer::new(state.timer.settings().clone());
+        self.replace_without_history(&state)
+    }
+    pub fn delete_all(&mut self) -> Result<()> {
+        self.stopped_state()?;
+        self.replace_without_history(&AppState::default())
+    }
+    fn stopped_state(&self) -> Result<AppState> {
+        let state = self.load()?;
+        if matches!(state.timer.phase(), Phase::Running | Phase::Paused) {
+            return Err(Error::Invalid(
+                "Finish or discard the timer before deleting data".into(),
+            ));
+        }
+        Ok(state)
+    }
+    fn replace_without_history(&mut self, state: &AppState) -> Result<()> {
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM sessions", [])?;
+        transaction.execute("INSERT INTO app_state VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload", [serde_json::to_string(state)?])?;
+        transaction.commit()?;
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
     }
     pub fn restore_json(&mut self, json: &str) -> Result<RestoreResult> {
         if matches!(self.load()?.timer.phase(), Phase::Running | Phase::Paused) {

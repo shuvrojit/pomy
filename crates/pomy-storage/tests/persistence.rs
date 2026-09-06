@@ -64,3 +64,39 @@ fn backup_restore_preserves_settings_and_rejects_bad_input_without_changing_data
     store.commit(&state, &[]).unwrap();
     assert!(store.restore_json(&backup).is_err());
 }
+
+#[test]
+fn deleting_history_preserves_boards_and_deleting_all_data_resets_preferences() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut store = Store::open(&path).unwrap();
+    let mut state = AppState::default();
+    state.boards.add_board("Keep this").unwrap();
+    state.preferences.capture_activity = true;
+    state
+        .timer
+        .start(Stamp {
+            monotonic_ms: 0,
+            unix_ms: 0,
+        })
+        .unwrap();
+    store.commit(&state, &[]).unwrap();
+    assert!(store.delete_history().is_err());
+    state
+        .timer
+        .finish_early(Stamp {
+            monotonic_ms: 1_000,
+            unix_ms: 1_000,
+        })
+        .unwrap();
+    let finished = state.timer.take_finished();
+    store.commit(&state, &finished).unwrap();
+    store.delete_history().unwrap();
+    assert!(store.sessions().unwrap().is_empty());
+    assert_eq!(store.load().unwrap().boards.boards[0].name, "Keep this");
+    store.delete_all().unwrap();
+    drop(store);
+    let store = Store::open(path).unwrap();
+    assert!(store.load().unwrap().boards.boards.is_empty());
+    assert!(!store.load().unwrap().preferences.capture_activity);
+}
