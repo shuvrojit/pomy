@@ -1,10 +1,15 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod instance;
+
 use eframe::egui;
+use instance::Instance;
 use pomy::{Command, DesktopAction, DesktopControls, Runtime, UiState};
 use std::{
+    cell::RefCell,
     path::PathBuf,
-    sync::Arc,
+    rc::Rc,
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
@@ -55,16 +60,81 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .ok_or("Cannot locate the application data directory; use --data-dir")?;
     std::fs::create_dir_all(&directory)?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(directory.join("pomy.lock"))?;
-    fs2::FileExt::try_lock_exclusive(&lock)
-        .map_err(|_| "Pomy is already using this data directory. Open it from the system tray.")?;
-    let database = directory.join("pomy.db");
-    let options = eframe::NativeOptions {
+    let Some(instance) = Instance::acquire(&directory)? else {
+        return Ok(());
+    };
+    let session: Rc<RefCell<Option<DesktopApp>>> = Rc::new(RefCell::new(None));
+    let context: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let repaint = context.clone();
+    let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        if let Some(context) = repaint.lock().unwrap().as_ref() {
+            context.request_repaint();
+        }
+        let _ = sender.try_send(());
+    });
+    let instance = Rc::new(instance);
+    let stop_at = smoke.map(|s| Instant::now() + Duration::from_secs(s));
+    loop {
+        let shared = session.clone();
+        let window_context = context.clone();
+        let wake = wake.clone();
+        let directory = directory.clone();
+        let instance = instance.clone();
+        eframe::run_native(
+            "Pomy",
+            window_options(),
+            Box::new(move |creation| {
+                *window_context.lock().unwrap() = Some(creation.egui_ctx.clone());
+                let mut session = shared.borrow_mut();
+                if session.is_none() {
+                    let runtime = Runtime::start(directory.join("pomy.db"), Some(wake.clone()))?;
+                    let desktop = DesktopControls::new(wake, directory);
+                    *session = Some(DesktopApp {
+                        runtime,
+                        view: UiState::default(),
+                        error: None,
+                        stop_at,
+                        closing: false,
+                        desktop,
+                        quit: false,
+                        show_requested: false,
+                        instance,
+                    });
+                }
+                let app = session.as_mut().unwrap();
+                app.closing = false;
+                app.show_requested = false;
+                drop(session);
+                Ok(Box::new(WindowApp { session: shared }))
+            }),
+        )?;
+        // Linux cannot hide a Wayland window. Keep the session and tray alive while
+        // dropping only the window, then create a new window when requested.
+        *context.lock().unwrap() = None;
+        loop {
+            let mut session = session.borrow_mut();
+            let Some(app) = session.as_mut() else {
+                return Ok(());
+            };
+            if app.quit {
+                return Ok(());
+            }
+            app.poll();
+            if app.quit {
+                return Ok(());
+            }
+            if app.show_requested {
+                break;
+            }
+            drop(session);
+            let _ = receiver.recv_timeout(Duration::from_secs(1));
+        }
+    }
+}
+
+fn window_options() -> eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1120.0, 780.0])
             .with_min_inner_size([760.0, 560.0])
@@ -75,29 +145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
             .with_app_id("org.pomy.Pomy"),
         ..Default::default()
-    };
-    eframe::run_native(
-        "Pomy",
-        options,
-        Box::new(move |context| {
-            let repaint = context.egui_ctx.clone();
-            let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());
-            let runtime = Runtime::start(database, Some(wake.clone()))?;
-            let desktop = DesktopControls::new(wake, directory.clone());
-            Ok(Box::new(DesktopApp {
-                runtime,
-                view: UiState::default(),
-                error: None,
-                stop_at: smoke.map(|s| Instant::now() + Duration::from_secs(s)),
-                closing: false,
-                desktop,
-                hidden: false,
-                quit: false,
-            }))
-        }),
-    )?;
-    drop(lock);
-    Ok(())
+    }
 }
 
 struct DesktopApp {
@@ -107,14 +155,28 @@ struct DesktopApp {
     stop_at: Option<Instant>,
     closing: bool,
     desktop: DesktopControls,
-    hidden: bool,
     quit: bool,
+    show_requested: bool,
+    instance: Rc<Instance>,
 }
 
-impl eframe::App for DesktopApp {
+struct WindowApp {
+    session: Rc<RefCell<Option<DesktopApp>>>,
+}
+
+impl eframe::App for WindowApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let snapshot = self.runtime.snapshot();
-        self.desktop.update(&snapshot);
+        self.session.borrow_mut().as_mut().unwrap().logic(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.session.borrow_mut().as_mut().unwrap().ui(ui);
+    }
+}
+
+impl DesktopApp {
+    fn poll(&mut self) {
+        self.desktop.update(&self.runtime.snapshot());
         for action in self.desktop.poll() {
             if let Some(command) = action.command()
                 && let Err(error) = self.runtime.send(command)
@@ -126,16 +188,62 @@ impl eframe::App for DesktopApp {
                     if matches!(action, DesktopAction::Settings) {
                         self.view.open_settings();
                     }
-                    self.reveal(ctx);
+                    self.show_requested = true;
                 }
-                DesktopAction::TrayLost if self.hidden => self.reveal(ctx),
-                DesktopAction::Quit => {
-                    self.quit = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                DesktopAction::Quit => self.request_quit(),
                 _ => {}
             }
         }
+        match self.instance.take_show_request() {
+            Ok(true) => self.show_requested = true,
+            Ok(false) => {}
+            Err(error) => self.error = Some(format!("Cannot receive launcher requests: {error}")),
+        }
+        if self.stop_at.is_some_and(|at| Instant::now() >= at) {
+            self.stop_at = None;
+            self.request_quit();
+        }
+    }
+
+    fn request_quit(&mut self) {
+        match self.runtime.request(Command::Pause) {
+            Ok(_) => self.quit = true,
+            Err(error) => {
+                self.error = Some(error);
+                self.show_requested = true;
+            }
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context) {
+        self.poll();
+        if ctx.input_mut(|input| {
+            input.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::Q,
+            ))
+        }) {
+            self.request_quit();
+        }
+        if self.quit {
+            self.closing = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if self.show_requested {
+            // Recreating also brings an already-open Wayland window forward;
+            // the platform does not implement the Focus viewport command.
+            #[cfg(target_os = "linux")]
+            {
+                self.closing = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                self.show_requested = false;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        let snapshot = self.runtime.snapshot();
         let status = self.desktop.status();
         self.view.desktop_status = vec![
             ("Tray".into(), status.tray.to_string()),
@@ -156,30 +264,29 @@ impl eframe::App for DesktopApp {
                 ));
             }
         }
-        if self.stop_at.is_some_and(|at| Instant::now() >= at) {
-            self.stop_at = None;
-            self.quit = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
         if !self.closing && ctx.input(|i| i.viewport().close_requested()) {
-            if !self.quit && status.can_hide_window(&snapshot.state.preferences) {
-                self.hidden = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            if status.can_hide_window(&snapshot.state.preferences) {
+                #[cfg(target_os = "linux")]
+                {
+                    self.closing = true;
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                }
             } else {
-                match self.runtime.request(Command::Pause) {
-                    Ok(_) => self.closing = true,
-                    Err(error) => {
-                        self.error = Some(error);
-                        self.reveal(ctx);
-                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                    }
+                self.request_quit();
+                if self.quit {
+                    self.closing = true;
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
             }
         }
         ctx.request_repaint_after(Duration::from_secs(1));
     }
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui) {
         if let Some(error) = &self.error {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -188,13 +295,5 @@ impl eframe::App for DesktopApp {
                 self.error = Some(error);
             }
         }
-    }
-}
-
-impl DesktopApp {
-    fn reveal(&mut self, ctx: &egui::Context) {
-        self.hidden = false;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 }

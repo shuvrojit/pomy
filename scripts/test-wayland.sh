@@ -26,6 +26,10 @@ for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; don
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     pomy_smoke_seconds=45
+    if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=90
+        cargo build -p pomy --example background_probe --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
@@ -51,7 +55,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
+        sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
+    elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png
         # Reach Light (sixth sidebar control), then the timer's task picker.
         wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
