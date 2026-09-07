@@ -1,7 +1,7 @@
 //! Populate an unused, disposable directory with sample analytics for native UI checks.
 use chrono::{Local, TimeZone};
 use pomy_core::{
-    Activity, AppState, DistractionRule, FocusTarget, Stamp, Theme, Timer, TimerSettings,
+    Activity, AppState, DistractionRule, FocusTarget, Mode, Stamp, Theme, Timer, TimerSettings,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -95,6 +95,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 elapsed += seconds;
             }
             timer.finish_early(stamp(elapsed))?;
+            sessions.extend(timer.take_finished());
+            timer.set_mode(Mode::ShortBreak)?;
+            timer.start(stamp(elapsed))?;
+            for second in elapsed + 1..=elapsed + 300 {
+                timer.tick(stamp(second));
+            }
             sessions.extend(timer.take_finished());
         }
     }

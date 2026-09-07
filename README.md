@@ -113,13 +113,16 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   holds restoration controls.
 - **History / analytics:** summary cards for recorded focus, session count, focus ratio,
   and tracking coverage. The focus chart shows hourly bars for a day and daily bars
-  for a week or month; hover for values or expand **View chart data**. An activity
+  for a week or month; hover for values or read the open **Chart data** section. An activity
   donut separates non-distracting, distracting, idle, and unknown time. Ranked
   application bars show where time went; select a bar to filter the dashboard.
   Board/task/app filters apply to all charts and CSV export; **Clear filters** resets
-  them. A calendar, task estimates versus actual time, and dated session details
-  remain below the charts. Dates use local time, and pauses are excluded. Charts
-  adapt to narrow windows and support both themes.
+  them. Calendar, task estimates, session timelines, and breaks appear in cards below
+  the charts, with every section and session expanded by default. Select a calendar
+  day to view its activity; task bars compare focus in the selected range with the
+  task's total estimate. Sections can still be collapsed. Breaks follow the date range
+  only. Dates use local time, and pauses are excluded. Cards adapt to narrow windows
+  and support both themes.
 - **Settings:** edit controls directly in a single scrolling form. **Save changes**
   applies preference and timer edits together; **Discard changes** restores the saved
   values. The save bar stays visible while you scroll. Timer controls are locked
@@ -223,8 +226,11 @@ POMY_UI_SMOKE=1 POMY_ANALYTICS_SMOKE=1 POMY_BINARY=target/release-build/release/
 ```
 
 This writes `artifacts/analytics-dark.png`, `analytics-light.png`, `analytics-week.png`,
-`analytics-month.png`, `analytics-stacked.png`, and `analytics-narrow.png`. It uses
-an unused temporary database and its own desktop session.
+`analytics-month.png`, `analytics-stacked.png`, and `analytics-narrow.png`, plus
+`analytics-details-dark.png`, `analytics-details-light.png`, and
+`analytics-details-narrow.png` showing the expanded
+sections. It uses an unused temporary database with sample focus and break sessions
+and its own desktop session.
 
 To inspect Settings in both themes, at the minimum window size, and with unsaved edits:
 

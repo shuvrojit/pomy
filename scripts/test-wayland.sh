@@ -28,7 +28,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     pomy_smoke_seconds=45
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
-        pomy_smoke_seconds=75
+        pomy_smoke_seconds=90
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
@@ -56,6 +56,13 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
         sleep 0.5
         grim "artifacts/$pomy_page.png"
+        if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ] && [ "$pomy_page" = history ]; then
+            swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+            sleep 1
+            grim artifacts/analytics-details-dark.png
+            swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+            sleep 1
+        fi
         if cmp -s "artifacts/$pomy_previous.png" "artifacts/$pomy_page.png"; then
             printf 'Navigation did not render %s\n' "$pomy_page" >&2
             exit 1
@@ -79,6 +86,11 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         # From Light, return to History. Then reach the range controls by Tab.
         wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
         grim artifacts/analytics-light.png
+        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        sleep 1
+        grim artifacts/analytics-details-light.png
+        swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+        sleep 1
         wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
         grim artifacts/analytics-week.png
         wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
@@ -87,6 +99,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         swaymsg output HEADLESS-1 mode 760x1100 > /dev/null
         sleep 1
         grim artifacts/analytics-stacked.png
+        swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
+        sleep 1
+        grim artifacts/analytics-details-narrow.png
         swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
         grim artifacts/analytics-narrow.png

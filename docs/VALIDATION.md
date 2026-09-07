@@ -10,7 +10,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 73 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 75 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -63,13 +63,20 @@ regression was caught in a populated native preview, reproduced in the GUI test,
 fixed before the final visual checks. The native fixture includes long task titles and
 captures dark, light, and 760×560 layouts without opening existing records.
 
-The analytics refresh adds three red/green GUI tests against real temporary SQLite
+The initial analytics refresh adds three red/green GUI tests against real temporary SQLite
 history: hourly buckets split a session at midnight and exclude its pause; board and
 application filtering updates the summary, donut legend, and focus chart together;
 and monthly bars honor task filters, include zero days, and handle empty ranges.
 Unknown observations remain unknown, and application filtering can be cleared in one
 action. The native analytics fixture seeds fourteen days of disposable sessions for
 day/week/month, light/dark, stacked, and minimum-size previews.
+
+The expanded analytics refresh adds two red/green GUI tests: chart data, calendar,
+task estimates, session activities, and breaks are available without opening any
+disclosure control; empty task, session, and break sections explain their state at
+760×560. Existing chart/filter tests read the initially expanded chart data. The
+native fixture now includes breaks, and tall dark/light and narrow previews expose
+every detail card for inspection.
 
 The settings refresh adds six red/green GUI tests: saving preference and timer edits
 together, keeping validation actions within the minimum window size, reporting storage
