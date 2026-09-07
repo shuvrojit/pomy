@@ -135,6 +135,7 @@ impl UiState {
         }
         if let Some((message, action)) = &self.confirmation {
             let mut close = false;
+            let mut confirmed = false;
             egui::Modal::new(egui::Id::new("confirm_action")).show(ui.ctx(), |ui| {
                 ui.set_max_width(420.0);
                 ui.heading("Confirm this action");
@@ -142,6 +143,7 @@ impl UiState {
                 ui.horizontal(|ui| {
                     if ui.button("Confirm deletion").clicked() {
                         commands.push(action.clone());
+                        confirmed = true;
                         close = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -151,8 +153,10 @@ impl UiState {
             });
             if close {
                 self.confirmation = None;
-                self.preferences = None;
-                self.schedule = None;
+                if confirmed {
+                    self.preferences = None;
+                    self.schedule = None;
+                }
             }
         }
         commands

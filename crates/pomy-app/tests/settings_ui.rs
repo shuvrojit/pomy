@@ -172,3 +172,43 @@ fn failed_settings_writes_are_reported_until_retry_succeeds() {
             .sound
     );
 }
+
+#[test]
+fn cancelling_data_deletion_keeps_unsaved_settings_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, NOW).unwrap();
+                }
+            },
+            (UiState::default(), Engine::open(&path).unwrap()),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    harness.get_by_label("Delete history").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Delete history").click();
+    harness.run();
+    harness.get_by_label("Cancel").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("Unsaved changes").is_some(),
+        "Cancelling deletion must preserve the settings draft"
+    );
+    harness.get_by_label("Save changes").click();
+    harness.run();
+    assert!(
+        !Engine::open(path)
+            .unwrap()
+            .snapshot()
+            .state
+            .preferences
+            .sound
+    );
+}
