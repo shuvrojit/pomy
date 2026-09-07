@@ -45,7 +45,7 @@ pub struct DesktopStatus {
 }
 impl DesktopStatus {
     pub fn can_hide_window(&self, preferences: &Preferences) -> bool {
-        preferences.close_to_tray && self.tray == Capability::Available
+        preferences.close_to_tray
     }
 }
 

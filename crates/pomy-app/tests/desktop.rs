@@ -3,13 +3,18 @@ use pomy_core::{Phase, Preferences, Stamp};
 use pomy_platform::Capability;
 
 #[test]
-fn desktop_controls_never_hide_a_window_without_a_working_tray() {
-    let prefs = Preferences::default();
+fn closing_can_keep_pomy_running_even_without_a_tray_host() {
+    let mut prefs = Preferences::default();
     let mut status = DesktopStatus::default();
-    assert!(!status.can_hide_window(&prefs));
+    assert!(
+        status.can_hide_window(&prefs),
+        "Background operation must not depend on a tray host"
+    );
     status.tray = Capability::Available;
     assert!(status.can_hide_window(&prefs));
     status.tray = Capability::Unavailable("Tray host disconnected".into());
+    assert!(status.can_hide_window(&prefs));
+    prefs.close_to_tray = false;
     assert!(!status.can_hide_window(&prefs));
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
