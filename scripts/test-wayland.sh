@@ -25,10 +25,14 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then cat "$pomy_run/sway.log"; exit 1; fi
 for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; done
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
-    if [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+    pomy_smoke_seconds=45
+    if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=75
+        cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
-    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds 45 > "$pomy_run/app.log" 2>&1 &
+    "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds "$pomy_smoke_seconds" > "$pomy_run/app.log" 2>&1 &
     pomy_app=$!
     pomy_attempt=0
     while [ "$pomy_attempt" -lt 150 ]; do
@@ -60,7 +64,23 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     # From Settings, skip New board and activate Light theme.
     wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
     grim artifacts/sidebar-light.png
-    if [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
+        cp artifacts/history.png artifacts/analytics-dark.png
+        # From Light, return to History. Then reach the range controls by Tab.
+        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+        grim artifacts/analytics-light.png
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/analytics-week.png
+        wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/analytics-month.png
+        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+        swaymsg output HEADLESS-1 mode 760x1100 > /dev/null
+        sleep 1
+        grim artifacts/analytics-stacked.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/analytics-narrow.png
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
         # Return from the light-theme control to Boards using this private keyboard.
         wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
         grim artifacts/boards-light.png

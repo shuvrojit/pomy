@@ -111,9 +111,15 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   Search results identify their board and column; clearing search returns to the
   selected board. The **…** menus hold board, column, and task options; **Archived**
   holds restoration controls.
-- **History:** daily, weekly, and monthly ranges; a calendar; board/task/app filters;
-  application totals; estimates versus actual time; and an ordered session timeline.
-  Pauses and repeated visits to an application retain their positions in history.
+- **History / analytics:** summary cards for recorded focus, session count, focus ratio,
+  and tracking coverage. The focus chart shows hourly bars for a day and daily bars
+  for a week or month; hover for values or expand **View chart data**. An activity
+  donut separates non-distracting, distracting, idle, and unknown time. Ranked
+  application bars show where time went; select a bar to filter the dashboard.
+  Board/task/app filters apply to all charts and CSV export; **Clear filters** resets
+  them. A calendar, task estimates versus actual time, and dated session details
+  remain below the charts. Dates use local time, and pauses are excluded. Charts
+  adapt to narrow windows and support both themes.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
   and an optional global start/pause shortcut. Closing hides the window only when a
   tray host is available. Quit pauses and saves active work.
@@ -204,6 +210,16 @@ POMY_UI_SMOKE=1 POMY_BOARD_SMOKE=1 POMY_BINARY=target/release-build/release/pomy
 This uses disposable sample projects and writes `artifacts/boards.png`,
 `boards-light.png`, and `boards-narrow.png`. The fixture example refuses to overwrite
 an existing database.
+
+To inspect populated analytics with disposable sample sessions:
+
+```sh
+POMY_UI_SMOKE=1 POMY_ANALYTICS_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This writes `artifacts/analytics-dark.png`, `analytics-light.png`, `analytics-week.png`,
+`analytics-month.png`, `analytics-stacked.png`, and `analytics-narrow.png`. It uses
+an unused temporary database and its own desktop session.
 
 ## Packages
 
