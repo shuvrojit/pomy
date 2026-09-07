@@ -37,6 +37,7 @@ impl Colors {
         let visuals = ui.visuals_mut();
         visuals.override_text_color = Some(self.text);
         visuals.weak_text_color = Some(self.muted);
+        visuals.widgets.noninteractive.fg_stroke.color = self.muted;
         visuals.selection.bg_fill = BLUE.gamma_multiply(0.25);
         visuals.selection.stroke = egui::Stroke::new(1.0, BLUE);
         for widget in [
@@ -190,15 +191,27 @@ pub(super) fn trend(
             })
             .collect();
         let count = buckets.len();
+        let peak = buckets
+            .iter()
+            .map(|b| b.ms as f64 / 60_000.0)
+            .fold(1.0, f64::max);
+        let magnitude = 10_f64.powf((peak / 4.0).log10().floor());
+        let y_step = [1.0, 2.0, 2.5, 5.0, 10.0]
+            .into_iter()
+            .map(|factor| factor * magnitude)
+            .find(|step| *step >= peak / 4.0)
+            .unwrap();
         egui_plot::Plot::new("focus_trend")
-            .height(190.0)
+            .height(160.0)
             .allow_drag(false)
             .allow_zoom(false)
             .allow_scroll(false)
             .allow_boxed_zoom(false)
             .allow_double_click_reset(false)
+            .allow_axis_zoom_drag(false)
             .show_background(false)
             .show_grid([false, true])
+            .grid_color(colors.border)
             .include_x(-0.7)
             .include_x(count as f64 - 0.3)
             .include_y(0.0)
@@ -220,6 +233,16 @@ pub(super) fn trend(
                     })
                     .collect()
             })
+            // Keep a few readable ticks even when the default log grid would
+            // hide every nonzero label in a compact weekly/monthly chart.
+            .y_grid_spacer(|input| {
+                (0..=(input.bounds.1 / y_step).floor().max(0.0) as usize)
+                    .map(|i| egui_plot::GridMark {
+                        value: i as f64 * y_step,
+                        step_size: y_step,
+                    })
+                    .collect()
+            })
             .x_axis_formatter(|mark, _| {
                 buckets
                     .get(mark.value.round() as usize)
@@ -235,7 +258,6 @@ pub(super) fn trend(
                     duration((mark.value * 60_000.0) as u64)
                 }
             })
-            .reset()
             .show(ui, |plot| {
                 plot.bar_chart(
                     egui_plot::BarChart::new("Recorded focus", bars)
@@ -287,7 +309,7 @@ pub(super) fn activity(
 }
 
 fn breakdown(ui: &mut egui::Ui, report: &Report, colors: Colors) {
-    ui.set_min_height(254.0);
+    ui.set_min_height(230.0);
     ui.label(RichText::new("Activity breakdown").size(16.0).strong());
     ui.label(
         RichText::new("How your recorded focus time was spent")
@@ -356,7 +378,7 @@ fn breakdown(ui: &mut egui::Ui, report: &Report, colors: Colors) {
 }
 
 fn applications(ui: &mut egui::Ui, sessions: &[Session], colors: Colors) -> Option<String> {
-    ui.set_min_height(254.0);
+    ui.set_min_height(230.0);
     ui.label(RichText::new("Top applications").size(16.0).strong());
     ui.label(
         RichText::new("Select a bar to filter your analytics")
@@ -381,7 +403,7 @@ fn applications(ui: &mut egui::Ui, sessions: &[Session], colors: Colors) -> Opti
     let mut selected = None;
     egui::ScrollArea::vertical()
         .id_salt("ranked_applications")
-        .max_height(180.0)
+        .max_height(160.0)
         .show(ui, |ui| {
             for (name, ms) in apps {
                 let (rect, response) = ui.allocate_exact_size(

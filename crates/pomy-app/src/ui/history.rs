@@ -41,6 +41,8 @@ impl HistoryView {
     ) {
         let colors = charts::Colors::new(ui.visuals().dark_mode);
         colors.apply(ui);
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().interact_size.y = 32.0;
         ui.label(
             egui::RichText::new("PERSONAL / INSIGHTS")
                 .size(10.0)
@@ -48,7 +50,7 @@ impl HistoryView {
         );
         ui.label(egui::RichText::new("Analytics").size(28.0).strong());
         ui.label(egui::RichText::new("See where your time went.").color(colors.muted));
-        ui.add_space(16.0);
+        ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
             for (period, label) in [
                 (Period::Day, "Day"),
@@ -84,6 +86,7 @@ impl HistoryView {
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("history_board")
                 .width(145.0)
+                .truncate()
                 .selected_text(
                     self.board
                         .and_then(|id| book.board(id))
@@ -120,6 +123,7 @@ impl HistoryView {
                 });
             egui::ComboBox::from_id_salt("history_task")
                 .width(145.0)
+                .truncate()
                 .selected_text(
                     self.task
                         .and_then(|id| book.task(id))
@@ -162,6 +166,7 @@ impl HistoryView {
                 .collect();
             egui::ComboBox::from_id_salt("history_app")
                 .width(145.0)
+                .truncate()
                 .selected_text(self.app.as_deref().unwrap_or("All applications"))
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.app, None, "All applications");
