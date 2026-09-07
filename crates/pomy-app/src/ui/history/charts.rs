@@ -1,7 +1,8 @@
 use super::{Period, duration, midnight, percent};
 use chrono::{Local, NaiveDate, TimeZone};
 use eframe::egui::{self, Color32, RichText};
-use pomy_core::{HistoryQuery, Report, Session};
+use pomy_core::{Activity, HistoryQuery, Report, Session};
+use std::collections::BTreeMap;
 
 pub(super) const BLUE: Color32 = Color32::from_rgb(65, 145, 247);
 
@@ -256,4 +257,188 @@ pub(super) fn trend(
             });
         });
     });
+}
+
+pub(super) fn activity(
+    ui: &mut egui::Ui,
+    sessions: &[Session],
+    report: &Report,
+    colors: Colors,
+) -> Option<String> {
+    let width = ui.available_width();
+    let mut selected = None;
+    if width >= 720.0 {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            panel(ui, (width - 16.0) / 2.0, colors, |ui| {
+                breakdown(ui, report, colors)
+            });
+            panel(ui, (width - 16.0) / 2.0, colors, |ui| {
+                selected = applications(ui, sessions, colors)
+            });
+        });
+    } else {
+        panel(ui, width, colors, |ui| breakdown(ui, report, colors));
+        panel(ui, width, colors, |ui| {
+            selected = applications(ui, sessions, colors)
+        });
+    }
+    selected
+}
+
+fn breakdown(ui: &mut egui::Ui, report: &Report, colors: Colors) {
+    ui.set_min_height(254.0);
+    ui.label(RichText::new("Activity breakdown").size(16.0).strong());
+    ui.label(
+        RichText::new("How your recorded focus time was spent")
+            .size(12.0)
+            .color(colors.muted),
+    );
+    ui.add_space(12.0);
+    let parts = [
+        ("Non-distracting", report.non_distracting_ms, BLUE),
+        (
+            "Distracting",
+            report.distracting_ms,
+            Color32::from_rgb(230, 129, 108),
+        ),
+        ("Idle", report.idle_ms, Color32::from_rgb(220, 172, 81)),
+        ("Unknown", report.unknown_ms, colors.muted),
+    ];
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(126.0, 140.0), egui::Sense::hover());
+        let center = rect.center();
+        ui.painter()
+            .circle_stroke(center, 49.0, egui::Stroke::new(13.0, colors.border));
+        let mut angle = -std::f32::consts::FRAC_PI_2;
+        for (_, ms, color) in parts {
+            if ms == 0 || report.focus_ms == 0 {
+                continue;
+            }
+            let sweep = std::f32::consts::TAU * ms as f32 / report.focus_ms as f32;
+            let steps = (sweep * 30.0).ceil().max(2.0) as usize;
+            let points = (0..=steps)
+                .map(|step| {
+                    center + egui::Vec2::angled(angle + sweep * step as f32 / steps as f32) * 49.0
+                })
+                .collect();
+            ui.painter()
+                .add(egui::Shape::line(points, egui::Stroke::new(13.0, color)));
+            angle += sweep;
+        }
+        ui.painter().text(
+            center - egui::vec2(0.0, 7.0),
+            egui::Align2::CENTER_CENTER,
+            duration(report.focus_ms),
+            egui::FontId::proportional(16.0),
+            colors.text,
+        );
+        ui.painter().text(
+            center + egui::vec2(0.0, 14.0),
+            egui::Align2::CENTER_CENTER,
+            "recorded",
+            egui::FontId::proportional(11.0),
+            colors.muted,
+        );
+        ui.vertical(|ui| {
+            for (label, ms, color) in parts {
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                    ui.painter().circle_filled(rect.center(), 4.0, color);
+                    ui.label(RichText::new(format!("{label} · {}", duration(ms))).size(12.0));
+                });
+            }
+        });
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new("Focus ratio excludes idle and unknown time. Current distraction rules apply to this history.").size(11.0).color(colors.muted));
+}
+
+fn applications(ui: &mut egui::Ui, sessions: &[Session], colors: Colors) -> Option<String> {
+    ui.set_min_height(254.0);
+    ui.label(RichText::new("Top applications").size(16.0).strong());
+    ui.label(
+        RichText::new("Select a bar to filter your analytics")
+            .size(12.0)
+            .color(colors.muted),
+    );
+    ui.add_space(12.0);
+    let mut totals = BTreeMap::<&str, u64>::new();
+    for interval in sessions.iter().flat_map(|s| &s.activities) {
+        if let Activity::App { name, .. } = &interval.activity {
+            *totals.entry(name).or_default() += interval.duration_ms;
+        }
+    }
+    let mut apps: Vec<_> = totals.into_iter().collect();
+    apps.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let max = apps.first().map_or(1, |(_, ms)| *ms).max(1);
+    if apps.is_empty() {
+        ui.add_space(20.0);
+        ui.label("No application activity in this view.");
+        ui.label(RichText::new("Application capture is optional. Enable it in Settings to see this breakdown for future sessions.").size(12.0).color(colors.muted));
+    }
+    let mut selected = None;
+    egui::ScrollArea::vertical()
+        .id_salt("ranked_applications")
+        .max_height(180.0)
+        .show(ui, |ui| {
+            for (name, ms) in apps {
+                let (rect, response) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 40.0),
+                    egui::Sense::click(),
+                );
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Button,
+                        true,
+                        format!("Filter by application: {name} · {}", duration(ms)),
+                    )
+                });
+                if response.hovered() || response.has_focus() {
+                    ui.painter().rect_filled(rect.expand(2.0), 5, colors.border);
+                }
+                let text = ui.painter().layout(
+                    name.to_owned(),
+                    egui::FontId::proportional(12.0),
+                    colors.text,
+                    (rect.width() - 86.0).max(1.0),
+                );
+                // Clip long names to the row; the full name is available on hover and to accessibility.
+                ui.painter()
+                    .with_clip_rect(egui::Rect::from_min_size(
+                        rect.min,
+                        egui::vec2((rect.width() - 86.0).max(1.0), 18.0),
+                    ))
+                    .galley(rect.min, text, colors.text);
+                ui.painter().text(
+                    rect.right_top(),
+                    egui::Align2::RIGHT_TOP,
+                    duration(ms),
+                    egui::FontId::proportional(12.0),
+                    colors.muted,
+                );
+                let track = egui::Rect::from_min_size(
+                    rect.min + egui::vec2(0.0, 24.0),
+                    egui::vec2(rect.width(), 6.0),
+                );
+                ui.painter().rect_filled(track, 3, colors.border);
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(
+                        track.min,
+                        egui::vec2(track.width() * ms as f32 / max as f32, 6.0),
+                    ),
+                    3,
+                    BLUE,
+                );
+                if response.clicked() {
+                    selected = Some(name.to_owned());
+                }
+                response.on_hover_text(format!(
+                    "{name} · {}\nFilter by this application",
+                    duration(ms)
+                ));
+            }
+        });
+    selected
 }

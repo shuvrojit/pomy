@@ -3,7 +3,6 @@ mod charts;
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use pomy_core::{Activity, HistoryQuery, Report, Session};
-use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -93,6 +92,10 @@ impl HistoryView {
                             self.task = None;
                         }
                     }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Board filter")
                 });
             egui::ComboBox::from_id_salt("history_task")
                 .selected_text(
@@ -110,6 +113,10 @@ impl HistoryView {
                     {
                         ui.selectable_value(&mut self.task, Some(task.id), &task.title);
                     }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Task filter")
                 });
             let apps: std::collections::BTreeSet<_> = snapshot
                 .history
@@ -130,7 +137,22 @@ impl HistoryView {
                     for name in apps {
                         ui.selectable_value(&mut self.app, Some(name.clone()), name);
                     }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::ComboBox,
+                        true,
+                        "Application filter",
+                    )
                 });
+            if (self.board.is_some() || self.task.is_some() || self.app.is_some())
+                && ui.button("Clear filters").clicked()
+            {
+                self.board = None;
+                self.task = None;
+                self.app = None;
+            }
         });
         let (start, end) = self.dates();
         let query = HistoryQuery {
@@ -148,6 +170,11 @@ impl HistoryView {
         ui.add_space(6.0);
         charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
         ui.add_space(6.0);
+        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
+            self.app = Some(app);
+            ui.ctx().request_repaint();
+        }
+        ui.add_space(12.0);
         ui.horizontal(|ui| {
             if ui.button("Export this view as CSV").clicked()
                 && let Some(path) = rfd::FileDialog::new()
@@ -211,44 +238,6 @@ impl HistoryView {
                     }
                 });
         });
-        let mut apps = BTreeMap::<String, u64>::new();
-        for activity in sessions.iter().flat_map(|s| &s.activities) {
-            if let Activity::App { name, .. } = &activity.activity {
-                *apps.entry(name.clone()).or_default() += activity.duration_ms;
-            }
-        }
-        if !apps.is_empty() {
-            ui.add_space(12.0);
-            ui.strong("Applications");
-            let max = *apps.values().max().unwrap();
-            let bars = apps
-                .iter()
-                .enumerate()
-                .map(|(i, (name, ms))| {
-                    egui_plot::Bar::new(i as f64, *ms as f64 / 60_000.0)
-                        .name(name)
-                        .fill(ACCENT)
-                })
-                .collect();
-            egui_plot::Plot::new("app_chart")
-                .height(160.0)
-                .allow_drag(false)
-                .allow_zoom(false)
-                .allow_scroll(false)
-                .show(ui, |plot| {
-                    plot.bar_chart(egui_plot::BarChart::new("Minutes by application", bars));
-                });
-            for (name, ms) in apps {
-                ui.horizontal(|ui| {
-                    ui.label(&name);
-                    ui.add(
-                        egui::ProgressBar::new(ms as f32 / max as f32)
-                            .desired_width(180.0)
-                            .text(duration(ms)),
-                    );
-                });
-            }
-        }
         ui.collapsing("Task estimates and actual focus", |ui| {
             for task in book.tasks.values().filter(|t| {
                 self.board.is_none_or(|b| b == t.board_id) && self.task.is_none_or(|id| id == t.id)

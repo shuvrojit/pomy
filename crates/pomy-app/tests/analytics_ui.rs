@@ -17,6 +17,123 @@ fn advance(timer: &mut Timer, start: i64, from: u64, to: u64) {
 }
 
 #[test]
+fn analytics_filters_update_the_breakdown_and_application_charts_together() {
+    use pomy_core::{Activity, DistractionRule, FocusTarget};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut state = AppState::default();
+    let work = state.boards.add_board("Work").unwrap();
+    let personal = state.boards.add_board("Personal").unwrap();
+    state
+        .preferences
+        .distraction_rules
+        .push(DistractionRule::new(None, "Browser", "").unwrap());
+    let start = Local::now().date_naive().and_hms_opt(9, 0, 0).unwrap();
+    let start = Local
+        .from_local_datetime(&start)
+        .earliest()
+        .unwrap()
+        .timestamp_millis();
+    let mut sessions = Vec::new();
+    for (board, activities) in [
+        (
+            work,
+            vec![
+                (
+                    Activity::App {
+                        name: "Editor".into(),
+                        title: None,
+                    },
+                    480,
+                ),
+                (
+                    Activity::App {
+                        name: "Browser".into(),
+                        title: None,
+                    },
+                    120,
+                ),
+                (Activity::Idle, 60),
+                (Activity::Unknown("Tracking unavailable".into()), 60),
+            ],
+        ),
+        (
+            personal,
+            vec![(
+                Activity::App {
+                    name: "Editor".into(),
+                    title: None,
+                },
+                180,
+            )],
+        ),
+    ] {
+        let mut timer = Timer::new(TimerSettings::default());
+        timer.select_target(
+            Some(FocusTarget {
+                board_id: board,
+                task_id: None,
+            }),
+            stamp(start, 0),
+        );
+        timer.start(stamp(start, 0)).unwrap();
+        let mut elapsed = 0;
+        for (activity, seconds) in activities {
+            timer.observe(activity, stamp(start, elapsed));
+            advance(&mut timer, start, elapsed, elapsed + seconds);
+            elapsed += seconds;
+        }
+        timer.finish_early(stamp(start, elapsed)).unwrap();
+        sessions.extend(timer.take_finished());
+    }
+    pomy_storage::Store::open(&path)
+        .unwrap()
+        .commit(&state, &sessions)
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1280.0, 1100.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), Engine::open(path).unwrap()),
+        );
+    harness.get_by_label("History").click();
+    harness.run();
+    harness.get_by_label("Focus time: 15 min");
+    assert!(
+        harness.query_by_label("Activity breakdown").is_some(),
+        "Analytics needs a breakdown that includes unknown and idle time"
+    );
+    harness.get_by_label("Non-distracting · 11 min");
+    harness.get_by_label("Distracting · 2 min");
+    harness.get_by_label("Idle · 1 min");
+    harness.get_by_label("Unknown · 1 min");
+    harness.get_by_label("Board filter").click();
+    harness.run();
+    harness.get_by_label("Work").click();
+    harness.run();
+    harness.get_by_label("Focus time: 12 min");
+    harness.get_by_label("Non-distracting · 8 min");
+    // Selecting an application directly from its bar filters the whole dashboard.
+    harness
+        .get_by_label("Filter by application: Browser · 2 min")
+        .click();
+    harness.run();
+    harness.get_by_label("Focus time: 2 min");
+    harness.get_by_label("Focus ratio: 0%");
+    harness.get_by_label("Coverage: 100%");
+    harness.get_by_label("Unknown · 0 s");
+    harness.get_by_label("View chart data").click();
+    harness.run();
+    harness.get_by_label("09:00 · 2 min");
+    harness.get_by_label("Clear filters").click();
+    harness.run();
+    harness.get_by_label("Focus time: 15 min");
+    harness.get_by_label("Non-distracting · 11 min");
+}
+
+#[test]
 fn focus_chart_splits_midnight_and_excludes_a_pause() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");
