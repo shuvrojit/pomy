@@ -57,6 +57,7 @@ impl HistoryView {
             ] {
                 ui.selectable_value(&mut self.period, period, label);
             }
+            ui.separator();
             if ui.button("Previous").clicked() {
                 self.shift(-1);
             }
@@ -66,11 +67,23 @@ impl HistoryView {
             if ui.button("Next").clicked() {
                 self.shift(1);
             }
-            ui.strong(self.date.format("%d %B %Y").to_string());
         });
+        let (range_start, range_end) = self.dates();
+        let range_label = match self.period {
+            Period::Day => self.date.format("%A, %d %B %Y").to_string(),
+            Period::Week => format!(
+                "{} – {}",
+                range_start.format("%d %b %Y"),
+                range_end.pred_opt().unwrap().format("%d %b %Y")
+            ),
+            Period::Month => self.date.format("%B %Y").to_string(),
+        };
+        ui.label(egui::RichText::new(range_label).size(14.0).strong());
+        ui.add_space(4.0);
         let book = &snapshot.state.boards;
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("history_board")
+                .width(145.0)
                 .selected_text(
                     self.board
                         .and_then(|id| book.board(id))
@@ -95,9 +108,18 @@ impl HistoryView {
                 })
                 .response
                 .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Board filter")
+                    let mut info =
+                        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Board filter");
+                    info.current_text_value = Some(
+                        self.board
+                            .and_then(|id| book.board(id))
+                            .map(|b| b.name.clone())
+                            .unwrap_or("All boards".into()),
+                    );
+                    info
                 });
             egui::ComboBox::from_id_salt("history_task")
+                .width(145.0)
                 .selected_text(
                     self.task
                         .and_then(|id| book.task(id))
@@ -116,7 +138,15 @@ impl HistoryView {
                 })
                 .response
                 .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Task filter")
+                    let mut info =
+                        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Task filter");
+                    info.current_text_value = Some(
+                        self.task
+                            .and_then(|id| book.task(id))
+                            .map(|t| t.title.clone())
+                            .unwrap_or("All tasks".into()),
+                    );
+                    info
                 });
             let apps: std::collections::BTreeSet<_> = snapshot
                 .history
@@ -131,6 +161,7 @@ impl HistoryView {
                 })
                 .collect();
             egui::ComboBox::from_id_salt("history_app")
+                .width(145.0)
                 .selected_text(self.app.as_deref().unwrap_or("All applications"))
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.app, None, "All applications");
@@ -140,11 +171,14 @@ impl HistoryView {
                 })
                 .response
                 .widget_info(|| {
-                    egui::WidgetInfo::labeled(
+                    let mut info = egui::WidgetInfo::labeled(
                         egui::WidgetType::ComboBox,
                         true,
                         "Application filter",
-                    )
+                    );
+                    info.current_text_value =
+                        Some(self.app.clone().unwrap_or("All applications".into()));
+                    info
                 });
             if (self.board.is_some() || self.task.is_some() || self.app.is_some())
                 && ui.button("Clear filters").clicked()
@@ -175,7 +209,7 @@ impl HistoryView {
             ui.ctx().request_repaint();
         }
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Export this view as CSV").clicked()
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("CSV", &["csv"])
@@ -190,11 +224,12 @@ impl HistoryView {
             ui.small("Dates use this computer's local time zone.");
         });
         ui.collapsing("Calendar", |ui| {
+            let cell_width = ((ui.available_width() - 24.0) / 7.0).min(76.0);
             let first = self.date.with_day(1).unwrap();
             let count = (first.checked_add_months(chrono::Months::new(1)).unwrap() - first)
                 .num_days() as u32;
             egui::Grid::new("month_calendar")
-                .spacing([8.0, 8.0])
+                .spacing([4.0, 4.0])
                 .show(ui, |ui| {
                     for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] {
                         ui.strong(name);
@@ -218,7 +253,7 @@ impl HistoryView {
                                 .sum();
                             if ui
                                 .add_sized(
-                                    [64.0, 42.0],
+                                    [cell_width, 42.0],
                                     egui::Button::new(format!(
                                         "{}\n{}",
                                         day.day(),
@@ -254,12 +289,12 @@ impl HistoryView {
         ui.add_space(12.0);
         ui.strong("Session timeline");
         if sessions.is_empty() {
-            ui.label("No recorded focus in this view. Start a session to build your history.");
+            ui.label("No sessions in this view. Try another date range or clear the filters.");
         }
         for session in &sessions {
             egui::CollapsingHeader::new(format!(
                 "{}  ·  {}  ·  {:?}",
-                local_time(session.started_at_ms),
+                local_date_time(session.started_at_ms),
                 duration(session.duration_ms),
                 session.outcome
             ))
@@ -267,6 +302,7 @@ impl HistoryView {
             .show(ui, |ui| timeline(ui, session, snapshot));
         }
         ui.collapsing("Break sessions", |ui| {
+            ui.small("All breaks in this date range. Breaks have no board, task, or application assignment.");
             for session in snapshot.history.iter().filter(|s| {
                 s.mode != Mode::Focus
                     && s.started_at_ms >= query.start_ms
@@ -274,7 +310,7 @@ impl HistoryView {
             }) {
                 ui.label(format!(
                     "{}  ·  {}  ·  {}",
-                    local_time(session.started_at_ms),
+                    local_date_time(session.started_at_ms),
                     mode_name(session.mode),
                     duration(session.duration_ms)
                 ));
@@ -360,6 +396,13 @@ fn local_time(ms: i64) -> String {
         .timestamp_millis_opt(ms)
         .single()
         .map(|d| d.format("%H:%M:%S").to_string())
+        .unwrap_or_else(|| "Unknown time".into())
+}
+fn local_date_time(ms: i64) -> String {
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|d| d.format("%a %d %b · %H:%M").to_string())
         .unwrap_or_else(|| "Unknown time".into())
 }
 fn midnight(date: NaiveDate) -> i64 {

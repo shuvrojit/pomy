@@ -178,3 +178,81 @@ fn focus_chart_splits_midnight_and_excludes_a_pause() {
     harness.get_by_label("Focus time: 5 min");
     harness.get_by_label("23:00 · 5 min");
 }
+
+#[test]
+fn month_view_labels_its_range_and_filters_daily_bars_by_task() {
+    use chrono::Datelike;
+    use pomy_core::FocusTarget;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut state = AppState::default();
+    let board = state.boards.add_board("Launch").unwrap();
+    let write = state.boards.add_task(board, "Write the brief").unwrap();
+    let review = state.boards.add_task(board, "Review the brief").unwrap();
+    let first = Local::now().date_naive().with_day(1).unwrap();
+    let mut sessions = Vec::new();
+    for (day, task, minutes) in [(first, write, 8), (first.succ_opt().unwrap(), review, 12)] {
+        let start = Local
+            .from_local_datetime(&day.and_hms_opt(9, 0, 0).unwrap())
+            .earliest()
+            .unwrap()
+            .timestamp_millis();
+        let mut timer = Timer::new(TimerSettings::default());
+        timer.select_target(
+            Some(FocusTarget {
+                board_id: board,
+                task_id: Some(task),
+            }),
+            stamp(start, 0),
+        );
+        timer.start(stamp(start, 0)).unwrap();
+        advance(&mut timer, start, 0, minutes * 60);
+        timer.finish_early(stamp(start, minutes * 60)).unwrap();
+        sessions.extend(timer.take_finished());
+    }
+    pomy_storage::Store::open(&path)
+        .unwrap()
+        .commit(&state, &sessions)
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 1000.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), Engine::open(path).unwrap()),
+        );
+    harness.get_by_label("History").click();
+    harness.run();
+    harness.get_by_label("Month").click();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label(&first.format("%B %Y").to_string())
+            .is_some(),
+        "Month analytics must label the whole selected month"
+    );
+    harness.get_by_label("Focus time: 20 min");
+    harness.get_by_label("Sessions: 2");
+    harness.get_by_label("View chart data").click();
+    harness.run();
+    harness.get_by_label(&format!("{} · 8 min", first.format("%a %d %b")));
+    harness.get_by_label(&format!(
+        "{} · 12 min",
+        first.succ_opt().unwrap().format("%a %d %b")
+    ));
+    harness.get_by_label("Task filter").click();
+    harness.run();
+    harness.get_by_label("Write the brief").click();
+    harness.run();
+    harness.get_by_label("Focus time: 8 min");
+    harness.get_by_label("Sessions: 1");
+    harness.get_by_label(&format!(
+        "{} · 0 s",
+        first.succ_opt().unwrap().format("%a %d %b")
+    ));
+    harness.get_by_label("Previous").click();
+    harness.run();
+    harness.get_by_label("Focus time: 0 s");
+    harness.get_by_label("No focus recorded for this range or these filters.");
+}
