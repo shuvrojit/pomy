@@ -321,6 +321,8 @@ fn native_sleep_and_lock_events_pause_even_between_heartbeat_ticks() {
         )
         .unwrap();
     assert!(engine.dispatch(Command::Start, at(3)).is_err());
+    assert!(engine.dispatch(Command::StartFocus, at(3)).is_err());
+    assert_eq!(engine.snapshot().state.timer.phase(), Phase::Paused);
     engine
         .dispatch(
             Command::DesktopEvent(DesktopEvent::LockChanged(Some(false))),

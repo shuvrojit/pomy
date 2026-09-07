@@ -87,12 +87,12 @@ impl UiState {
                 Phase::Running => "Pause",
                 Phase::Paused => "Resume",
                 Phase::Completed => match timer.next_mode() {
-                    Mode::Focus => "Start focus",
+                    Mode::Focus => "Focus now",
                     _ => "Start break",
                 },
                 Phase::Ready => {
                     if timer.mode() == Mode::Focus {
-                        "Start focus"
+                        "Focus now"
                     } else {
                         "Start break"
                     }
@@ -107,9 +107,18 @@ impl UiState {
             {
                 commands.push(if timer.phase() == Phase::Running {
                     Command::Pause
+                } else if label == "Focus now" {
+                    Command::StartFocus
                 } else {
                     Command::Start
                 });
+            }
+            let active = matches!(timer.phase(), Phase::Running | Phase::Paused);
+            if label != "Focus now" && (!active || timer.mode() != Mode::Focus) {
+                let focus_label = if active { "Finish break & focus" } else { "Focus now" };
+                if ui.button(focus_label).clicked() {
+                    commands.push(Command::StartFocus);
+                }
             }
             if let Some(reason) = timer.pause_reason() {
                 ui.label(RichText::new(format!("Paused · {reason:?}")).small().weak());

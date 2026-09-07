@@ -9,6 +9,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub enum Command {
     Start,
+    StartFocus,
     Toggle,
     DesktopEvent(pomy_platform::DesktopEvent),
     Pause,
@@ -149,7 +150,7 @@ impl Engine {
         {
             return Err("Resolve the storage error and retry saving before continuing".into());
         }
-        if matches!(command, Command::Start)
+        if matches!(command, Command::Start | Command::StartFocus)
             && (self.locked == Some(true) || self.event_locked == Some(true))
         {
             return Err("Unlock the screen before starting".into());
@@ -182,6 +183,23 @@ impl Engine {
                 }
                 _ => self.state.timer.start(now)?,
             },
+            Command::StartFocus => {
+                let mut timer = self.state.timer.clone();
+                if timer.mode() != pomy_core::Mode::Focus
+                    && matches!(timer.phase(), Phase::Running | Phase::Paused)
+                {
+                    timer.finish_early(now)?;
+                }
+                match (timer.mode(), timer.phase()) {
+                    (pomy_core::Mode::Focus, Phase::Running) => {}
+                    (pomy_core::Mode::Focus, Phase::Paused) => timer.resume(now)?,
+                    _ => {
+                        timer.set_mode(pomy_core::Mode::Focus)?;
+                        timer.start(now)?;
+                    }
+                }
+                self.state.timer = timer;
+            }
             Command::Pause => self.state.timer.pause(now, PauseReason::Manual),
             Command::Finish => self.state.timer.finish_early(now)?,
             Command::Extend(minutes) => {

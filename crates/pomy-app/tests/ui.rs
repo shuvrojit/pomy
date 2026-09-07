@@ -28,7 +28,7 @@ fn sidebar_can_collapse_and_navigate_without_losing_the_selected_page() {
     harness.get_by_label("Collapse sidebar");
     harness.get_by_label("Timer").click();
     harness.run();
-    harness.get_by_label("Start focus");
+    harness.get_by_label("Focus now");
 }
 
 #[test]
@@ -451,7 +451,7 @@ fn timer_buttons_start_and_pause_real_application_state() {
         },
         (UiState::default(), engine),
     );
-    harness.get_by_label("Start focus").click();
+    harness.get_by_label("Focus now").click();
     harness.run();
     assert_eq!(
         harness.state().1.snapshot().state.timer.phase(),
@@ -815,7 +815,7 @@ fn timer_can_be_extended_and_discarded_with_confirmation() {
         },
         (UiState::default(), engine),
     );
-    harness.get_by_label("Start focus").click();
+    harness.get_by_label("Focus now").click();
     harness.run();
     harness.get_by_label("+5 min").click();
     harness.run();
