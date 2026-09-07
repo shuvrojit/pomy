@@ -63,7 +63,7 @@ impl ksni::Tray for Tray {
         self.model.title.clone()
     }
     fn activate(&mut self, _: i32, _: i32) {
-        (self.action)(DesktopAction::Show);
+        (self.action)(DesktopAction::ToggleWindow);
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         let mut bytes = icon_rgba(32);

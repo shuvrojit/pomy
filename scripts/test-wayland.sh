@@ -11,7 +11,7 @@ unset DISPLAY WAYLAND_DISPLAY SWAYSOCK
 printf '%s\n' 'output HEADLESS-1 mode 1280x900' 'default_border none' 'seat seat0 fallback true' > "$pomy_run/sway.conf"
 sway -c "$pomy_run/sway.conf" > "$pomy_run/sway.log" 2>&1 &
 pomy_compositor=$!
-trap 'if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
+trap 'if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; if [ -n "${pomy_tray_host:-}" ]; then kill "$pomy_tray_host" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
 pomy_attempt=0
 while [ "$pomy_attempt" -lt 50 ]; do
     for pomy_socket in "$pomy_run"/wayland-*; do
@@ -26,7 +26,14 @@ for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; don
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     pomy_smoke_seconds=45
-    if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
+        printf '%s\n' '{"modules-right": ["tray"]}' > "$pomy_run/waybar.json"
+        printf '%s\n' '* { font-size: 12px; }' > "$pomy_run/waybar.css"
+        waybar -c "$pomy_run/waybar.json" -s "$pomy_run/waybar.css" > "$pomy_run/waybar.log" 2>&1 &
+        pomy_tray_host=$!
+        gdbus wait --session --timeout 10 org.kde.StatusNotifierWatcher
+    fi
+    if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ] || [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
         cargo build -p pomy --example background_probe --locked --target-dir target/desktop -j 2
     fi
@@ -55,7 +62,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
+        python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
+    elif [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
         sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
     elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png

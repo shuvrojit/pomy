@@ -20,6 +20,7 @@ mod native_tray;
 #[derive(Clone, Copy, Debug)]
 pub enum DesktopAction {
     Show,
+    ToggleWindow,
     Toggle,
     Finish,
     Settings,

@@ -98,13 +98,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         closing: false,
                         desktop,
                         quit: false,
-                        show_requested: false,
+                        window_request: None,
+                        hidden: false,
                         instance,
                     });
                 }
                 let app = session.as_mut().unwrap();
                 app.closing = false;
-                app.show_requested = false;
+                app.window_request = None;
+                app.hidden = false;
                 drop(session);
                 Ok(Box::new(WindowApp { session: shared }))
             }),
@@ -124,7 +126,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if app.quit {
                 return Ok(());
             }
-            if app.show_requested {
+            if matches!(app.window_request, Some(WindowRequest::Show)) {
                 break;
             }
             drop(session);
@@ -148,6 +150,12 @@ fn window_options() -> eframe::NativeOptions {
     }
 }
 
+#[derive(Clone, Copy)]
+enum WindowRequest {
+    Show,
+    Hide,
+}
+
 struct DesktopApp {
     runtime: Runtime,
     view: UiState,
@@ -156,7 +164,8 @@ struct DesktopApp {
     closing: bool,
     desktop: DesktopControls,
     quit: bool,
-    show_requested: bool,
+    window_request: Option<WindowRequest>,
+    hidden: bool,
     instance: Rc<Instance>,
 }
 
@@ -188,14 +197,19 @@ impl DesktopApp {
                     if matches!(action, DesktopAction::Settings) {
                         self.view.open_settings();
                     }
-                    self.show_requested = true;
+                    self.request_window(WindowRequest::Show);
                 }
+                DesktopAction::ToggleWindow => self.request_window(if self.hidden {
+                    WindowRequest::Show
+                } else {
+                    WindowRequest::Hide
+                }),
                 DesktopAction::Quit => self.request_quit(),
                 _ => {}
             }
         }
         match self.instance.take_show_request() {
-            Ok(true) => self.show_requested = true,
+            Ok(true) => self.request_window(WindowRequest::Show),
             Ok(false) => {}
             Err(error) => self.error = Some(format!("Cannot receive launcher requests: {error}")),
         }
@@ -205,12 +219,18 @@ impl DesktopApp {
         }
     }
 
+    fn request_window(&mut self, request: WindowRequest) {
+        // Track the requested state immediately, so queued clicks toggle in order.
+        self.hidden = matches!(request, WindowRequest::Hide);
+        self.window_request = Some(request);
+    }
+
     fn request_quit(&mut self) {
         match self.runtime.request(Command::Pause) {
             Ok(_) => self.quit = true,
             Err(error) => {
                 self.error = Some(error);
-                self.show_requested = true;
+                self.request_window(WindowRequest::Show);
             }
         }
     }
@@ -228,19 +248,28 @@ impl DesktopApp {
         if self.quit {
             self.closing = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        } else if self.show_requested {
+        } else if let Some(request) = self.window_request.take() {
             // Recreating also brings an already-open Wayland window forward;
             // the platform does not implement the Focus viewport command.
             #[cfg(target_os = "linux")]
             {
                 self.closing = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                // A Show request recreates the window immediately; Hide waits
+                // in the background for another tray or launcher request.
+                if matches!(request, WindowRequest::Show) {
+                    self.window_request = Some(request);
+                }
             }
             #[cfg(not(target_os = "linux"))]
             {
-                self.show_requested = false;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                let show = matches!(request, WindowRequest::Show);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(show));
+                if show {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
             }
         }
         let snapshot = self.runtime.snapshot();
@@ -266,6 +295,7 @@ impl DesktopApp {
         }
         if !self.closing && ctx.input(|i| i.viewport().close_requested()) {
             if status.can_hide_window(&snapshot.state.preferences) {
+                self.hidden = true;
                 #[cfg(target_os = "linux")]
                 {
                     self.closing = true;

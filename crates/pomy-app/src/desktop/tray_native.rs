@@ -28,6 +28,7 @@ impl NativeTray {
                 .with_tooltip("Pomy")
                 .with_icon(icon)
                 .with_menu(Box::new(menu))
+                .with_menu_on_left_click(false)
                 .build()
                 .map_err(|e| e.to_string())
         })();
@@ -46,12 +47,13 @@ impl NativeTray {
         tray_icon::TrayIconEvent::set_event_handler(Some(move |event| {
             if matches!(
                 event,
-                tray_icon::TrayIconEvent::DoubleClick {
+                tray_icon::TrayIconEvent::Click {
                     button: tray_icon::MouseButton::Left,
+                    button_state: tray_icon::MouseButtonState::Up,
                     ..
                 }
             ) {
-                click(DesktopAction::Show);
+                click(DesktopAction::ToggleWindow);
             }
         }));
         let icon = match result {
