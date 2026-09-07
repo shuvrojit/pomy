@@ -4,6 +4,7 @@ Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
 Board, analytics, settings, and timer UI validation refreshed on 2026-09-07 on the same host.
 Background operation, explicit Quit, and tray activation validated on 2026-09-08.
 Board dragging and drop placement validated on 2026-09-08.
+Task editor layout, keyboard controls, and save recovery validated on 2026-09-08.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -12,12 +13,13 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 84 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 88 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
+| Task editor in private Sway (debug build) | Dark/light editors, rendered Markdown preview, and 760×560 layout inspected; initial title focus, keyboard editing and save, and durable title/description/estimate verified with disposable data |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
@@ -76,6 +78,20 @@ a card places the task after it within or across lanes; Esc and outside drops ca
 and dropping between cards preserves the intended order. The first two checks were
 observed failing before implementation. Existing Focus, Edit, Complete, and task-menu
 tests caught an input-priority regression and pass with the final drag surface.
+
+The task editor refresh adds four GUI tests through `UiState` and the real engine
+with temporary SQLite databases. They cover blank-title validation and reachable
+controls at 760×560; title focus, Markdown Write/Preview, and keyboard saving of all
+three fields; preserving drafts on outside clicks and discarding them with Escape;
+and retaining failed writes until Retry save succeeds. Each behavior was observed
+failing before its implementation passed. A SQLite trigger simulates a write failure;
+reopening the engine verifies the old durable value before retry and the edited
+value afterward. Existing board Edit, Focus, Complete, and menu tests still pass.
+The native smoke uses short pointer clicks for Edit and Preview, a virtual keyboard
+for editing and Ctrl+Enter saving, and checks the persisted task after exit. All
+fields and footer actions fit the minimum window size. The pointer helper keeps
+its existing drag gesture for distinct coordinates and uses a short click for
+identical coordinates. Captures are in `artifacts/editor-{dark,light,narrow,preview}.png`.
 The native check uses the Wayland virtual-pointer protocol through safe client APIs
 in the disposable compositor, then reopens the fixture engine to verify placement.
 

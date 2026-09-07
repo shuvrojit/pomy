@@ -39,7 +39,12 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
+    if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=65
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
+    if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
@@ -48,7 +53,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
-    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
     "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds "$pomy_smoke_seconds" > "$pomy_run/app.log" 2>&1 &
@@ -66,7 +71,35 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
+        # Open Boards from the keyboard, then use the private pointer for the
+        # first card's Edit action. The modal owns focus after this click.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 354 423 354 423 artifacts/editor-click.png
+        grim artifacts/editor-dark.png
+        # Title is focused on open. Tab order is Write, Preview, Description,
+        # Estimate, Save, Cancel after the title (Close is before the title).
+        wtype -s 500 -M ctrl -k a -m ctrl -s 500 'Plan the onboarding flow' -s 1000
+        grim artifacts/editor-title.png
+        wtype -s 500 -k Tab -s 500 -k Tab -s 500 -k Tab -s 750
+        grim artifacts/editor-description-focus.png
+        wtype -s 500 -M ctrl -k a -m ctrl -s 500 '**First** draft' -s 1000
+        grim artifacts/editor-description.png
+        wtype -s 500 -k Tab -s 500 -M ctrl -k a -m ctrl -s 500 '45' -s 500 -k Return -s 750
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 460 411 460 411 artifacts/editor-preview-click.png
+        grim artifacts/editor-preview.png
+        wtype -s 500 -M ctrl -k Return -m ctrl -s 1500
+        # Click the known Light theme button in the wide navigation rail, then
+        # reopen the editor and capture the light modal at both window sizes.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/editor-light-click.png
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 354 423 354 423 artifacts/editor-light-click.png
+        grim artifacts/editor-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/editor-narrow.png
+        wtype -s 500 -k Escape -s 500 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
         grim artifacts/board-drag-before.png
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 400 385 720 408 artifacts/board-dragging.png
@@ -183,5 +216,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-drag
+    fi
+    if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-editor
     fi
 fi

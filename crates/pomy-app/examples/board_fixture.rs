@@ -46,6 +46,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Native card dragging and reordering persisted without duplicating tasks");
         return Ok(());
     }
+    if std::env::args().nth(2).as_deref() == Some("--verify-editor") {
+        if !database.is_file() {
+            return Err("The preview database does not exist".into());
+        }
+        let state = Engine::open(database)?.snapshot().state;
+        let task = state
+            .boards
+            .tasks
+            .values()
+            .find(|task| task.title == "Plan the onboarding flow")
+            .ok_or("Edited preview task missing")?;
+        if task.description != "**First** draft" || task.estimate_minutes != 45 {
+            return Err(format!(
+                "Native editor did not persist the task fields: title={:?}, description={:?}, estimate={}",
+                task.title, task.description, task.estimate_minutes
+            )
+            .into());
+        }
+        println!("Native task editor fields persisted");
+        return Ok(());
+    }
     if database.exists() {
         return Err("Refusing to overwrite an existing database".into());
     }

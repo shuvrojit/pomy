@@ -121,6 +121,13 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   or after another card. Drop in an empty column or its open space to append.
   Changes save on release; press **Esc** or drop outside the columns to cancel.
   Focus, Edit, Complete, and the task menu remain clickable.
+  **Edit** opens a centered task editor with full-width fields, **Write / Preview**
+  controls for Markdown, and a minute estimate (0 means no estimate). The title is
+  focused on opening and cannot be blank. **Save task** or **Ctrl+Enter**
+  (**⌘+Enter** on macOS) saves your edits; **Cancel**, **×**, or **Esc** discards
+  an unsubmitted draft. Clicking outside keeps the editor open. If saving fails,
+  the draft stays visible with **Retry save**; closing that error view leaves the
+  pending changes in memory for a later retry.
 - **History / analytics:** summary cards for recorded focus, session count, focus ratio,
   and tracking coverage. The focus chart shows hourly bars for a day and daily bars
   for a week or month; hover for values or read the open **Chart data** section. An activity
@@ -248,6 +255,17 @@ drags a task between columns and then to the top of its new column, and verifies
 the saved order after exiting. It captures `artifacts/board-drag-before.png`,
 `board-dragging.png`, `board-drag-moved.png`, `board-reordering.png`, and
 `board-drag-after.png` using disposable data.
+
+To inspect the task editor in both themes and at 760×560, including Markdown
+preview and a saved title, description, and estimate:
+
+```sh
+POMY_UI_SMOKE=1 POMY_EDITOR_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This uses the same private compositor and disposable boards, captures
+`artifacts/editor-dark.png`, `editor-preview.png`, `editor-light.png`, and
+`editor-narrow.png`, and checks the saved task through the application engine.
 
 To inspect populated analytics with disposable sample sessions:
 

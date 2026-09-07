@@ -1,4 +1,4 @@
-//! Send a real drag gesture only to test-wayland.sh's disposable compositor.
+//! Send a real click or drag only to test-wayland.sh's disposable compositor.
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::{
@@ -41,6 +41,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     pointer.button(time(), 272, ButtonState::Pressed); // Linux BTN_LEFT
     pointer.frame();
     queue.roundtrip(&mut state)?;
+    if coords[0] == coords[2] && coords[1] == coords[3] {
+        sleep(Duration::from_millis(60));
+        pointer.button(time(), 272, ButtonState::Released);
+        pointer.frame();
+        queue.roundtrip(&mut state)?;
+        sleep(Duration::from_millis(700));
+        if !std::process::Command::new("grim")
+            .arg(&args[4])
+            .status()?
+            .success()
+        {
+            return Err("Could not capture the click preview".into());
+        }
+        pointer.destroy();
+        manager.destroy();
+        connection.flush()?;
+        return Ok(());
+    }
     sleep(Duration::from_millis(300));
     for step in 1..=15 {
         let x = (coords[0] as i64 + (coords[2] as i64 - coords[0] as i64) * step / 15) as u32;
