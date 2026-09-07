@@ -173,3 +173,61 @@ fn outside_clicks_keep_the_draft_and_escape_discards_it() {
     harness.run();
     assert!(harness.query_by_label("Save task").is_none());
 }
+
+#[test]
+fn a_failed_write_keeps_the_editor_open_until_retry_saves_the_draft() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut harness = editor(&path);
+    let fixture = rusqlite::Connection::open(&path).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_edit BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;").unwrap();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.event(egui::Event::Text("Revised outline".into()));
+    harness.run();
+    harness.get_by_label("Save task").click();
+    harness.run();
+    assert!(harness.state().1.snapshot().error.is_some());
+    assert!(
+        harness.query_by_label("Title").is_some(),
+        "The editor must retain its draft after a failed save"
+    );
+    harness.get_by_label("Changes not saved");
+    assert!(
+        harness.get_by_label("Title").accesskit_node().is_disabled(),
+        "Edits must not change while waiting for the pending save"
+    );
+    let retry = harness.get_by_label("Retry save");
+    assert!(retry.rect().max.y <= 560.0);
+    fixture.execute_batch("DROP TRIGGER refuse_edit;").unwrap();
+    // Use the public engine API to check durable state after removing the fixture fault.
+    assert_eq!(
+        Engine::open(&path)
+            .unwrap()
+            .snapshot()
+            .state
+            .boards
+            .tasks
+            .values()
+            .next()
+            .unwrap()
+            .title,
+        "Outline"
+    );
+    harness.get_by_label("Retry save").click();
+    harness.run();
+    assert!(harness.state().1.snapshot().error.is_none());
+    assert!(harness.query_by_label("Title").is_none());
+    assert_eq!(
+        Engine::open(&path)
+            .unwrap()
+            .snapshot()
+            .state
+            .boards
+            .tasks
+            .values()
+            .next()
+            .unwrap()
+            .title,
+        "Revised outline"
+    );
+}

@@ -105,7 +105,7 @@ impl UiState {
             });
         self.board_composer(ui, &mut commands);
         if let Some(editor) = &mut self.editor
-            && editor.show(ui.ctx(), &mut commands)
+            && editor.show(ui.ctx(), snapshot, &mut commands)
         {
             self.editor = None;
         }
