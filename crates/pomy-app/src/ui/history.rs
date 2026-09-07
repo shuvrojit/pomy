@@ -1,4 +1,5 @@
 mod charts;
+mod details;
 
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
@@ -43,11 +44,6 @@ impl HistoryView {
         colors.apply(ui);
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.spacing_mut().interact_size.y = 32.0;
-        ui.label(
-            egui::RichText::new("PERSONAL / INSIGHTS")
-                .size(10.0)
-                .color(colors.muted),
-        );
         ui.label(egui::RichText::new("Analytics").size(28.0).strong());
         ui.label(egui::RichText::new("See where your time went.").color(colors.muted));
         ui.add_space(10.0);
@@ -204,16 +200,6 @@ impl HistoryView {
         let sessions = query.select(&snapshot.history);
         let report =
             Report::from_sessions(&sessions, &snapshot.state.preferences.distraction_rules);
-        ui.add_space(12.0);
-        charts::summary(ui, &report, sessions.len(), colors);
-        ui.add_space(6.0);
-        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
-        ui.add_space(6.0);
-        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
-            self.app = Some(app);
-            ui.ctx().request_repaint();
-        }
-        ui.add_space(12.0);
         ui.horizontal_wrapped(|ui| {
             if ui.button("Export this view as CSV").clicked()
                 && let Some(path) = rfd::FileDialog::new()
@@ -228,107 +214,17 @@ impl HistoryView {
             }
             ui.small("Dates use this computer's local time zone.");
         });
-        egui::CollapsingHeader::new("Calendar")
-            .id_salt("analytics_calendar")
-            .default_open(true)
-            .show(ui, |ui| {
-                let cell_width = ((ui.available_width() - 24.0) / 7.0).min(76.0);
-                let first = self.date.with_day(1).unwrap();
-                let count = (first.checked_add_months(chrono::Months::new(1)).unwrap() - first)
-                    .num_days() as u32;
-                egui::Grid::new("month_calendar")
-                    .spacing([4.0, 4.0])
-                    .show(ui, |ui| {
-                        for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] {
-                            ui.strong(name);
-                        }
-                        ui.end_row();
-                        let offset = first.weekday().num_days_from_monday();
-                        for index in 0..(offset + count).div_ceil(7) * 7 {
-                            if index < offset || index >= offset + count {
-                                ui.label("");
-                            } else {
-                                let day = first.with_day(index - offset + 1).unwrap();
-                                let day_query = HistoryQuery {
-                                    start_ms: midnight(day),
-                                    end_ms: midnight(day.succ_opt().unwrap()),
-                                    ..query.clone()
-                                };
-                                let total: u64 = day_query
-                                    .select(&snapshot.history)
-                                    .iter()
-                                    .map(|s| s.duration_ms)
-                                    .sum();
-                                if ui
-                                    .add_sized(
-                                        [cell_width, 42.0],
-                                        egui::Button::new(format!(
-                                            "{}\n{}",
-                                            day.day(),
-                                            duration(total)
-                                        ))
-                                        .selected(day == self.date),
-                                    )
-                                    .clicked()
-                                {
-                                    self.date = day;
-                                    self.period = Period::Day;
-                                }
-                            }
-                            if index % 7 == 6 {
-                                ui.end_row();
-                            }
-                        }
-                    });
-            });
-        egui::CollapsingHeader::new("Task estimates and actual focus")
-            .id_salt("analytics_tasks")
-            .default_open(true)
-            .show(ui, |ui| {
-                for task in book.tasks.values().filter(|t| {
-                    self.board.is_none_or(|b| b == t.board_id)
-                        && self.task.is_none_or(|id| id == t.id)
-                }) {
-                    let actual: u64 = sessions.iter().map(|s| s.time_for_task(task.id)).sum();
-                    ui.label(format!(
-                        "{}  ·  {} in this view / {} min estimated",
-                        task.title,
-                        duration(actual),
-                        task.estimate_minutes
-                    ));
-                }
-            });
         ui.add_space(12.0);
-        ui.strong("Session timeline");
-        if sessions.is_empty() {
-            ui.label("No sessions in this view. Try another date range or clear the filters.");
+        charts::summary(ui, &report, sessions.len(), colors);
+        ui.add_space(6.0);
+        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
+        ui.add_space(6.0);
+        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
+            self.app = Some(app);
+            ui.ctx().request_repaint();
         }
-        for session in &sessions {
-            egui::CollapsingHeader::new(format!(
-                "{}  ·  {}  ·  {:?}",
-                local_date_time(session.started_at_ms),
-                duration(session.duration_ms),
-                session.outcome
-            ))
-            .id_salt(session.id)
-            .default_open(true)
-            .show(ui, |ui| timeline(ui, session, snapshot));
-        }
-        egui::CollapsingHeader::new("Break sessions").id_salt("analytics_breaks").default_open(true).show(ui, |ui| {
-            ui.small("All breaks in this date range. Breaks have no board, task, or application assignment.");
-            for session in snapshot.history.iter().filter(|s| {
-                s.mode != Mode::Focus
-                    && s.started_at_ms >= query.start_ms
-                    && s.started_at_ms < query.end_ms
-            }) {
-                ui.label(format!(
-                    "{}  ·  {}  ·  {}",
-                    local_date_time(session.started_at_ms),
-                    mode_name(session.mode),
-                    duration(session.duration_ms)
-                ));
-            }
-        });
+        ui.add_space(12.0);
+        self.details(ui, snapshot, &query, &sessions, colors);
     }
     fn dates(&self) -> (NaiveDate, NaiveDate) {
         match self.period {

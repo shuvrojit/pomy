@@ -76,7 +76,7 @@ fn analytics_details_are_open_without_expanding_any_section() {
     for label in [
         "09:00 · 1 min",
         "Mon",
-        "Write the brief  ·  1 min in this view / 25 min estimated",
+        "1 min focused · 25 min estimated",
         "09:00:00   1 min   Editor   ·   Write the brief",
     ] {
         harness.get_by_label(label).scroll_to_me();
@@ -84,7 +84,7 @@ fn analytics_details_are_open_without_expanding_any_section() {
         harness.get_by_label(label);
     }
     let break_label = format!(
-        "{}  ·  SHORT BREAK  ·  1 min",
+        "{}  ·  Short break  ·  1 min",
         Local
             .timestamp_millis_opt(start + 60_000)
             .unwrap()
@@ -93,6 +93,37 @@ fn analytics_details_are_open_without_expanding_any_section() {
     harness.get_by_label(&break_label).scroll_to_me();
     harness.run();
     harness.get_by_label(&break_label);
+}
+
+#[test]
+fn empty_analytics_explains_each_section_at_the_minimum_window_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (
+                UiState::default(),
+                Engine::open(directory.path().join("pomy.db")).unwrap(),
+            ),
+        );
+    harness.get_by_label("History").click();
+    harness.run();
+    for label in [
+        "No tasks match this view.",
+        "No sessions in this view. Try another date range or clear the filters.",
+        "No breaks in this date range.",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "Missing empty state: {label}"
+        );
+        harness.get_by_label(label).scroll_to_me();
+        harness.run();
+        harness.get_by_label(label);
+    }
 }
 
 #[test]
@@ -303,7 +334,8 @@ fn month_view_labels_its_range_and_filters_daily_bars_by_task() {
     harness.run();
     assert!(
         harness
-            .query_by_label(&first.format("%B %Y").to_string())
+            .query_all_by_label(&first.format("%B %Y").to_string())
+            .next()
             .is_some(),
         "Month analytics must label the whole selected month"
     );
@@ -316,7 +348,9 @@ fn month_view_labels_its_range_and_filters_daily_bars_by_task() {
     ));
     harness.get_by_label("Task filter").click();
     harness.run();
-    harness.get_by_label("Write the brief").click();
+    harness
+        .get_by_role_and_label(eframe::egui::accesskit::Role::Button, "Write the brief")
+        .click();
     harness.run();
     harness.get_by_label("Focus time: 8 min");
     harness.get_by_label("Sessions: 1");

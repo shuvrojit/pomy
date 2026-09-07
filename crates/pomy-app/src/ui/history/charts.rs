@@ -270,7 +270,7 @@ pub(super) fn trend(
                     .color(colors.muted),
             );
         }
-        egui::CollapsingHeader::new("View chart data")
+        egui::CollapsingHeader::new("Chart data")
             .id_salt("analytics_chart_data")
             .default_open(true)
             .show(ui, |ui| {
