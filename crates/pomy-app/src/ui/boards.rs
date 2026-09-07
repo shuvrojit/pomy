@@ -298,19 +298,19 @@ impl UiState {
     }
 }
 
-const BLUE: Color32 = Color32::from_rgb(49, 137, 245);
+pub(super) const BLUE: Color32 = Color32::from_rgb(49, 137, 245);
 
-struct BoardColors {
-    surface: Color32,
-    card: Color32,
-    border: Color32,
-    text: Color32,
-    muted: Color32,
+pub(super) struct BoardColors {
+    pub(super) surface: Color32,
+    pub(super) card: Color32,
+    pub(super) border: Color32,
+    pub(super) text: Color32,
+    pub(super) muted: Color32,
     selected: Color32,
 }
 
 impl BoardColors {
-    fn new(dark: bool) -> Self {
+    pub(super) fn new(dark: bool) -> Self {
         if dark {
             Self {
                 surface: Color32::from_rgb(32, 34, 38),
@@ -332,7 +332,7 @@ impl BoardColors {
         }
     }
 
-    fn apply(&self, ui: &mut egui::Ui) {
+    pub(super) fn apply(&self, ui: &mut egui::Ui) {
         let style = ui.style_mut();
         style.spacing.item_spacing = egui::vec2(10.0, 10.0);
         style.spacing.button_padding = egui::vec2(12.0, 8.0);
@@ -933,7 +933,8 @@ impl UiState {
                                         self.page = Page::Timer;
                                     }
                                     if ui.button(RichText::new("Edit").size(12.0)).clicked() {
-                                        self.editor = Some(task.clone());
+                                        self.editor =
+                                            Some(super::task_editor::TaskEditor::new(task));
                                     }
                                     if let Some(done) = snapshot
                                         .state

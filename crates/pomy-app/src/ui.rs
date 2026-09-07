@@ -5,6 +5,7 @@ mod boards;
 mod history;
 mod navigation;
 mod settings;
+mod task_editor;
 mod timer;
 
 const ACCENT: Color32 = Color32::from_rgb(190, 76, 49);
@@ -33,7 +34,7 @@ pub struct UiState {
     task_composer: Option<uuid::Uuid>,
     focus_task_title: bool,
     board: Option<uuid::Uuid>,
-    editor: Option<pomy_core::Task>,
+    editor: Option<task_editor::TaskEditor>,
     preferences: Option<pomy_core::Preferences>,
     excluded_apps_text: Option<String>,
     saved_preferences: Option<pomy_core::Preferences>,
@@ -103,45 +104,10 @@ impl UiState {
                 }
             });
         self.board_composer(ui, &mut commands);
-        if let Some(task) = &mut self.editor {
-            let mut close = false;
-            egui::Window::new("Edit task")
-                .collapsible(false)
-                .default_width(480.0)
-                .show(ui.ctx(), |ui| {
-                    let label = ui.label("Title");
-                    ui.text_edit_singleline(&mut task.title)
-                        .labelled_by(label.id);
-                    let label = ui.label("Description (Markdown)");
-                    ui.add(
-                        egui::TextEdit::multiline(&mut task.description)
-                            .desired_rows(5)
-                            .desired_width(f32::INFINITY),
-                    )
-                    .labelled_by(label.id);
-                    ui.horizontal(|ui| {
-                        ui.label("Estimate in minutes");
-                        ui.add(egui::DragValue::new(&mut task.estimate_minutes).range(0..=100_000));
-                    });
-                    ui.collapsing("Preview", |ui| markdown(ui, &task.description));
-                    ui.horizontal(|ui| {
-                        if ui.button("Save task").clicked() {
-                            commands.push(Command::EditTask {
-                                id: task.id,
-                                title: task.title.clone(),
-                                description: task.description.clone(),
-                                estimate: task.estimate_minutes,
-                            });
-                            close = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            if close {
-                self.editor = None;
-            }
+        if let Some(editor) = &mut self.editor
+            && editor.show(ui.ctx(), &mut commands)
+        {
+            self.editor = None;
         }
         if let Some((message, action)) = &self.confirmation {
             let mut close = false;
