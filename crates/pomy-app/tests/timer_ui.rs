@@ -253,3 +253,70 @@ fn long_task_names_remain_selectable_in_a_narrow_timer_picker() {
     let selected = state.timer.selected_target().unwrap().task_id.unwrap();
     assert_eq!(state.boards.task(selected).unwrap().title, title);
 }
+
+#[test]
+fn keyboard_selection_returns_to_timer_controls_to_start_focus() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine
+        .dispatch(Command::AddBoard("Work".into()), at(0))
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: "Write brief".into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    engine
+        .dispatch(Command::Mode(pomy_core::Mode::LongBreak), at(0))
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, at(0)).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Focus task").focus();
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert!(
+        harness.get_by_label("Search tasks").is_focused(),
+        "Opening the picker should focus its search field"
+    );
+    harness.event(egui::Event::Text("brief".into()));
+    harness.run();
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    assert!(harness.get_by_label("Write brief · Work").is_focused());
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    assert!(
+        harness.get_by_label("Focus now").is_focused(),
+        "Choosing a task should return focus to the timer, rather than the sidebar"
+    );
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(
+        harness.state().1.snapshot().state.timer.mode(),
+        pomy_core::Mode::Focus
+    );
+    assert_eq!(
+        harness.state().1.snapshot().state.timer.phase(),
+        Phase::Running
+    );
+}

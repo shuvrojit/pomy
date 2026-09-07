@@ -193,7 +193,8 @@ impl UiState {
                 } else {
                     "Next focus task"
                 });
-                egui::ComboBox::from_id_salt("timer_task")
+                let mut selected_task = false;
+                let picker = egui::ComboBox::from_id_salt("timer_task")
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .selected_text(&selected_text)
                     .width(ui.available_width())
@@ -206,6 +207,9 @@ impl UiState {
                                 .hint_text("Search tasks or boards")
                                 .desired_width(ui.available_width()),
                         );
+                        if !self.timer_picker_open {
+                            search.request_focus();
+                        }
                         search.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::WidgetType::TextEdit,
@@ -214,6 +218,7 @@ impl UiState {
                             )
                         });
                         if ui.selectable_label(selected.is_none(), "No task").clicked() {
+                            selected_task = true;
                             commands.push(Command::Unassign);
                             self.timer_task_search.clear();
                             ui.close();
@@ -236,6 +241,7 @@ impl UiState {
                                         .selectable_label(selected == Some(task.id), &label)
                                         .clicked()
                                     {
+                                        selected_task = true;
                                         commands.push(Command::FocusTask(task.id));
                                         self.timer_task_search.clear();
                                         ui.close();
@@ -256,17 +262,17 @@ impl UiState {
                             self.timer_task_search.clear();
                             ui.close();
                         }
-                    })
-                    .response
-                    .widget_info(|| {
-                        let mut info = egui::WidgetInfo::labeled(
-                            egui::WidgetType::ComboBox,
-                            true,
-                            "Focus task",
-                        );
-                        info.current_text_value = Some(selected_text.clone());
-                        info
                     });
+                self.timer_picker_open = picker.inner.is_some();
+                if selected_task {
+                    picker.response.request_focus();
+                }
+                picker.response.widget_info(|| {
+                    let mut info =
+                        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Focus task");
+                    info.current_text_value = Some(selected_text.clone());
+                    info
+                });
             });
     }
 }

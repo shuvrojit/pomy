@@ -24,6 +24,7 @@ pub struct UiState {
     pub desktop_status: Vec<(String, String)>,
     navigation_collapsed: bool,
     timer_task_search: String,
+    timer_picker_open: bool,
     focus_board_name: bool,
     board_composer_open: bool,
     board_name: String,
