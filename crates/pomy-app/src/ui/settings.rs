@@ -1,4 +1,7 @@
+mod controls;
+
 use super::*;
+use controls::{BLUE, Colors, number, section, toggle};
 use pomy_core::{DistractionRule, Preferences};
 
 impl UiState {
@@ -26,154 +29,199 @@ impl UiState {
             self.schedule = Some(snapshot.state.timer.settings().clone());
             self.saved_schedule = self.schedule.clone();
         }
-        ui.heading("Make Pomy yours.");
-        ui.label("Your records stay on this device. You decide what is collected.");
+
+        let colors = Colors::new(ui.visuals().dark_mode);
+        colors.apply(ui);
+        ui.set_max_width(860.0);
         let prefs = self
             .preferences
             .get_or_insert_with(|| snapshot.state.preferences.clone());
-        ui.checkbox(
-            &mut prefs.capture_activity,
-            "Record foreground applications during focus",
-        );
-        ui.add_enabled_ui(prefs.capture_activity, |ui| {
-            ui.checkbox(&mut prefs.capture_titles, "Also record window titles");
-        });
-        ui.small("Titles can contain document names, URLs, and other private text. Changing consent affects future observations; use data controls to remove history.");
-        ui.horizontal(|ui| {
-            if ui.button("Save preferences").clicked() {
-                commands.push(Command::Preferences(prefs.clone()));
-            }
-            if ui.button("Revert edits").clicked() {
-                *prefs = snapshot.state.preferences.clone();
-            }
-        });
+        let schedule = self
+            .schedule
+            .get_or_insert_with(|| snapshot.state.timer.settings().clone());
+        let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
+        let height = (ui.available_height() - 82.0).max(120.0);
+        egui::ScrollArea::vertical().id_salt("settings_content")
+            .max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                ui.label(RichText::new("Settings").size(28.0).strong());
+                ui.add_space(14.0);
+                section(ui, "General", colors, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Appearance");
+                        for (theme, label) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
+                            ui.selectable_value(&mut prefs.theme, theme, label);
+                        }
+                    });
+                    ui.add_space(6.0);
+                    toggle(ui, &mut prefs.notifications, "Show session notifications", "", colors);
+                    toggle(ui, &mut prefs.sound, "Play a completion sound", "", colors);
+                    toggle(ui, &mut prefs.close_to_tray, "Keep running in the tray when closing the window", "", colors);
+                    toggle(ui, &mut prefs.launch_at_login, "Launch at login", "", colors);
+                    let mut shortcut = prefs.global_shortcut.is_some();
+                    toggle(ui, &mut shortcut, "Enable a global start / pause shortcut", "", colors);
+                    if shortcut != prefs.global_shortcut.is_some() {
+                        prefs.global_shortcut = shortcut.then(|| "Ctrl+Shift+Space".into());
+                    }
+                    if let Some(shortcut) = &mut prefs.global_shortcut {
+                        let label = ui.label("Shortcut");
+                        ui.add(egui::TextEdit::singleline(shortcut).desired_width(f32::INFINITY)).labelled_by(label.id);
+                        ui.small("Example: Ctrl+Shift+Space. Wayland asks you to approve the binding.");
+                    }
+                    if ui.button("Desktop status").clicked() { self.desktop_details_open = true; }
+                });
+                section(ui, "Timer", colors, |ui| {
+                    ui.add_enabled_ui(stopped, |ui| {
+                        number(ui, "Focus minutes", &mut schedule.focus_minutes, 180, " min");
+                        number(ui, "Short break minutes", &mut schedule.short_break_minutes, 60, " min");
+                        number(ui, "Long break minutes", &mut schedule.long_break_minutes, 60, " min");
+                        number(ui, "Focus sessions before a long break", &mut schedule.long_break_every, 12, "");
+                        toggle(ui, &mut schedule.auto_start, "Start the next phase automatically", "", colors);
+                    });
+                    if !stopped { ui.label(RichText::new("Finish or discard the current session to change the timer.").color(colors.muted)); }
+                });
+                section(ui, "Privacy", colors, |ui| {
+                    toggle(ui, &mut prefs.capture_activity, "Record foreground applications during focus", "Optional. Your records stay on this device.", colors);
+                    ui.add_enabled_ui(prefs.capture_activity, |ui| {
+                        toggle(ui, &mut prefs.capture_titles, "Also record window titles", "Titles may include document names, URLs, or other private text.", colors);
+                    });
+                    ui.small("Changes affect future observations. Delete history below to remove earlier records.");
+                    ui.add_space(8.0);
+                    number(ui, "Idle after minutes", &mut prefs.idle_minutes, 60, " min");
+                    let label = ui.label("Excluded applications");
+                    ui.small("Exact application names, one per line. These apps are never recorded.");
+                    let mut excluded = prefs.excluded_apps.join("\n");
+                    if ui.add(egui::TextEdit::multiline(&mut excluded).desired_width(f32::INFINITY).desired_rows(2))
+                        .labelled_by(label.id).changed() {
+                        prefs.excluded_apps = excluded.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+                    }
+                });
+                section(ui, "Distraction rules", colors, |ui| rules(ui, prefs, snapshot, colors));
+                section(ui, "Data and backups", colors, |ui| data(ui, snapshot, commands, &mut self.confirmation, colors));
+            });
+        let preferences_changed = *prefs != snapshot.state.preferences;
+        let schedule_changed = *schedule != *snapshot.state.timer.settings();
+        let dirty = preferences_changed || schedule_changed;
+        let error = prefs.validate().and_then(|_| schedule.validate()).err();
+        ui.add_space(8.0);
         ui.separator();
-        ui.collapsing("Data and backups", |ui| {
-            if ui.button("Export JSON backup").clicked()
-                && let Some(path) = rfd::FileDialog::new().add_filter("Pomy backup", &["json"]).set_file_name("pomy-backup.json").save_file() {
-                commands.push(Command::ExportBackup(path));
-            }
-            let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
-            ui.add_enabled_ui(stopped, |ui| {
-                if ui.button("Restore JSON backup").clicked()
-                    && let Some(path) = rfd::FileDialog::new().add_filter("Pomy backup", &["json"]).pick_file() {
-                    commands.push(Command::RestoreBackup(path));
-                }
-                ui.small("Restore validates the file and saves a backup of your current data before replacing it.");
-                ui.horizontal(|ui| {
-                    if ui.button("Delete history").clicked() { self.confirmation = Some(("Delete all recorded sessions? Boards and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory)); }
-                    if ui.button("Delete all data").clicked() { self.confirmation = Some(("Delete all sessions, boards, tasks, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll)); }
-                });
-            });
-            if !stopped { ui.label("Finish or discard the current session before restoring or deleting data."); }
-        });
-        ui.collapsing("Privacy and distraction rules", |ui| {
-            privacy(ui, prefs, snapshot)
-        });
-        ui.collapsing("Appearance and desktop controls", |ui| {
-            egui::ComboBox::from_label("Appearance").selected_text(format!("{:?}", prefs.theme)).show_ui(ui, |ui| {
-                for theme in [Theme::System, Theme::Light, Theme::Dark] { ui.selectable_value(&mut prefs.theme, theme, format!("{theme:?}")); }
-            });
-            ui.checkbox(&mut prefs.notifications, "Show session notifications");
-            ui.checkbox(&mut prefs.sound, "Play a completion sound");
-            ui.checkbox(&mut prefs.close_to_tray, "Keep running in the tray when closing the window");
-            ui.checkbox(&mut prefs.launch_at_login, "Launch at login");
-            let mut shortcut = prefs.global_shortcut.is_some();
-            if ui.checkbox(&mut shortcut, "Enable a global start / pause shortcut").changed() {
-                prefs.global_shortcut = shortcut.then(|| "Ctrl+Shift+Space".into());
-            }
-            if let Some(shortcut) = &mut prefs.global_shortcut {
-                let label = ui.label("Shortcut");
-                ui.text_edit_singleline(shortcut).labelled_by(label.id);
-                ui.small("Example: Ctrl+Shift+Space. Wayland desktops approve bindings in their shortcut portal.");
-            }
-        });
-        ui.collapsing("Timer schedule", |ui| {
-            let settings = self
-                .schedule
-                .get_or_insert_with(|| snapshot.state.timer.settings().clone());
-            ui.add_enabled_ui(
-                !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused),
-                |ui| {
-                    for (label, value, max) in [
-                        ("Focus minutes", &mut settings.focus_minutes, 180),
-                        ("Short break minutes", &mut settings.short_break_minutes, 60),
-                        ("Long break minutes", &mut settings.long_break_minutes, 60),
-                        (
-                            "Focus sessions before a long break",
-                            &mut settings.long_break_every,
-                            12,
-                        ),
-                    ] {
-                        ui.horizontal(|ui| {
-                            ui.label(label);
-                            ui.add(egui::DragValue::new(value).range(1..=max));
-                        });
-                    }
-                    ui.checkbox(
-                        &mut settings.auto_start,
-                        "Start the next phase automatically",
-                    );
-                    if ui.button("Save schedule").clicked() {
-                        commands.push(Command::ConfigureTimer(settings.clone()));
-                    }
-                },
+        if let Some(error) = &error {
+            ui.label(RichText::new(error).size(12.0).color(colors.danger));
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(if dirty {
+                    "Unsaved changes"
+                } else {
+                    "All changes saved"
+                })
+                .size(12.0)
+                .color(colors.muted),
             );
-            ui.small("Finish or discard the current session before changing its schedule.");
-        });
-        ui.collapsing("Desktop capabilities", |ui| {
-            let caps = &snapshot.capabilities;
-            egui::Grid::new("capabilities")
-                .striped(true)
-                .show(ui, |ui| {
-                    for (name, value) in [
-                        ("Foreground application", &caps.foreground),
-                        ("Window title", &caps.titles),
-                        ("Idle detection", &caps.idle),
-                        ("Screen lock", &caps.lock),
-                        ("Sleep / suspend", &caps.sleep),
-                    ] {
-                        ui.label(name);
-                        ui.label(value.to_string());
-                        ui.end_row();
-                    }
-                    for (name, value) in &self.desktop_status {
-                        ui.label(name);
-                        ui.label(value);
-                        ui.end_row();
-                    }
-                });
-            #[cfg(target_os = "macos")]
             if ui
-                .button("Request title accessibility permission")
+                .add_enabled(dirty, egui::Button::new("Discard changes"))
                 .clicked()
             {
-                pomy_platform::request_accessibility_permission();
+                *prefs = snapshot.state.preferences.clone();
+                *schedule = snapshot.state.timer.settings().clone();
+            }
+            if ui
+                .add_enabled(
+                    dirty && error.is_none() && (!schedule_changed || stopped),
+                    egui::Button::new(RichText::new("Save changes").color(Color32::WHITE))
+                        .fill(BLUE),
+                )
+                .clicked()
+            {
+                commands.push(Command::SaveSettings {
+                    preferences: prefs.clone(),
+                    schedule: schedule_changed.then(|| schedule.clone()),
+                });
             }
         });
+        self.desktop_details(ui, snapshot);
+    }
+
+    fn desktop_details(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) {
+        egui::Window::new("Desktop status")
+            .open(&mut self.desktop_details_open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(430.0)
+            .show(ui.ctx(), |ui| {
+                ui.label("Features available on this desktop");
+                for (name, value) in [
+                    ("Foreground application", &snapshot.capabilities.foreground),
+                    ("Window title", &snapshot.capabilities.titles),
+                    ("Idle detection", &snapshot.capabilities.idle),
+                    ("Screen lock", &snapshot.capabilities.lock),
+                    ("Sleep / suspend", &snapshot.capabilities.sleep),
+                ] {
+                    ui.strong(name);
+                    ui.label(value.to_string());
+                }
+                for (name, value) in &self.desktop_status {
+                    ui.strong(name);
+                    ui.label(value);
+                }
+                #[cfg(target_os = "macos")]
+                if ui
+                    .button("Request title accessibility permission")
+                    .clicked()
+                {
+                    pomy_platform::request_accessibility_permission();
+                }
+            });
     }
 }
 
-fn privacy(ui: &mut egui::Ui, prefs: &mut Preferences, snapshot: &Snapshot) {
-    ui.horizontal(|ui| {
-        ui.label("Idle after minutes");
-        ui.add(egui::DragValue::new(&mut prefs.idle_minutes).range(1..=60));
+fn data(
+    ui: &mut egui::Ui,
+    snapshot: &Snapshot,
+    commands: &mut Vec<Command>,
+    confirmation: &mut Option<(String, Command)>,
+    colors: Colors,
+) {
+    ui.small("Back up your sessions, projects, and preferences to a file.");
+    let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Export JSON backup").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .add_filter("Pomy backup", &["json"])
+                .set_file_name("pomy-backup.json")
+                .save_file()
+        {
+            commands.push(Command::ExportBackup(path));
+        }
+        if ui
+            .add_enabled(stopped, egui::Button::new("Restore JSON backup"))
+            .clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .add_filter("Pomy backup", &["json"])
+                .pick_file()
+        {
+            commands.push(Command::RestoreBackup(path));
+        }
     });
-    ui.label("Excluded applications (exact names, one per line)");
-    let mut excluded = prefs.excluded_apps.join("\n");
-    if ui
-        .add(egui::TextEdit::multiline(&mut excluded).desired_rows(3))
-        .changed()
-    {
-        prefs.excluded_apps = excluded
-            .lines()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect();
+    ui.small("Restoring saves a backup of your current data before replacing it.");
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete history").color(colors.danger))).clicked() {
+            *confirmation = Some(("Delete all recorded sessions? Boards and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory));
+        }
+        if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete all data").color(colors.danger))).clicked() {
+            *confirmation = Some(("Delete all sessions, boards, tasks, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll));
+        }
+    });
+    if !stopped {
+        ui.label("Finish or discard the current session before restoring or deleting data.");
     }
-    ui.separator();
-    ui.label("Distraction rules use case-insensitive regular expressions. App and title must both match when both are entered.");
+}
+
+fn rules(ui: &mut egui::Ui, prefs: &mut Preferences, snapshot: &Snapshot, colors: Colors) {
+    ui.small("Mark matching applications or titles as distracting in Analytics.");
+    if !prefs.distraction_rules.is_empty() {
+        ui.small("Patterns are case-insensitive regular expressions. If both patterns are set, both must match.");
+    }
     let mut remove = None;
     for (i, rule) in prefs.distraction_rules.iter_mut().enumerate() {
         ui.push_id(i, |ui| {
@@ -198,7 +246,7 @@ fn privacy(ui: &mut egui::Ui, prefs: &mut Preferences, snapshot: &Snapshot) {
                 ui.text_edit_singleline(&mut rule.title_pattern)
                     .labelled_by(label.id);
                 if let Err(error) = rule.validate() {
-                    ui.colored_label(ACCENT, error);
+                    ui.colored_label(colors.danger, error);
                 }
                 if ui.button("Remove rule").clicked() {
                     remove = Some(i);

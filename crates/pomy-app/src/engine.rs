@@ -66,6 +66,10 @@ pub enum Command {
     },
     ConfigureTimer(TimerSettings),
     Preferences(pomy_core::Preferences),
+    SaveSettings {
+        preferences: pomy_core::Preferences,
+        schedule: Option<TimerSettings>,
+    },
     RetrySave,
     ExportBackup(std::path::PathBuf),
     RestoreBackup(std::path::PathBuf),
@@ -266,6 +270,23 @@ impl Engine {
                 candidate
                     .timer
                     .observe(Activity::Unknown("Preferences changed".into()), now);
+                self.state = candidate;
+            }
+            Command::SaveSettings {
+                preferences,
+                schedule,
+            } => {
+                let mut candidate = self.state.clone();
+                if let Some(schedule) = schedule {
+                    candidate.timer.configure(schedule)?;
+                }
+                if candidate.preferences != preferences {
+                    candidate.preferences = preferences;
+                    candidate
+                        .timer
+                        .observe(Activity::Unknown("Preferences changed".into()), now);
+                }
+                candidate.validate()?;
                 self.state = candidate;
             }
             Command::RetrySave => {}

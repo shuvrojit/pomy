@@ -34,6 +34,7 @@ pub struct UiState {
     saved_preferences: Option<pomy_core::Preferences>,
     schedule: Option<pomy_core::TimerSettings>,
     saved_schedule: Option<pomy_core::TimerSettings>,
+    desktop_details_open: bool,
     history: history::HistoryView,
     confirmation: Option<(String, Command)>,
     search: String,
@@ -80,12 +81,16 @@ impl UiState {
                 if let Some(notice) = &snapshot.notice {
                     ui.colored_label(ACCENT, notice);
                 }
-                egui::ScrollArea::vertical().show(ui, |ui| match self.page {
-                    Page::Timer => self.timer(ui, snapshot, &mut commands),
-                    Page::Boards => self.boards(ui, snapshot, &mut commands),
-                    Page::History => self.history.show(ui, snapshot, &mut commands),
-                    Page::Settings => self.settings(ui, snapshot, &mut commands),
-                });
+                if self.page == Page::Settings {
+                    self.settings(ui, snapshot, &mut commands);
+                } else {
+                    egui::ScrollArea::vertical().show(ui, |ui| match self.page {
+                        Page::Timer => self.timer(ui, snapshot, &mut commands),
+                        Page::Boards => self.boards(ui, snapshot, &mut commands),
+                        Page::History => self.history.show(ui, snapshot, &mut commands),
+                        Page::Settings => unreachable!(),
+                    });
+                }
             });
         self.board_composer(ui, &mut commands);
         if let Some(task) = &mut self.editor {

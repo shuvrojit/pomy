@@ -159,6 +159,10 @@ fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
     harness.run();
     harness
         .get_by_label("Record foreground applications during focus")
+        .scroll_to_me();
+    harness.run();
+    harness
+        .get_by_label("Record foreground applications during focus")
         .click();
     harness.run();
     harness.get_by_label("Light theme").click();
@@ -172,7 +176,7 @@ fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
             .preferences
             .capture_activity
     );
-    harness.get_by_label("Save preferences").click();
+    harness.get_by_label("Save changes").click();
     harness.run();
     let preferences = harness.state().1.snapshot().state.preferences;
     assert!(
@@ -602,9 +606,13 @@ fn settings_require_separate_consent_for_activity_and_titles() {
     harness.run();
     harness
         .get_by_label("Record foreground applications during focus")
+        .scroll_to_me();
+    harness.run();
+    harness
+        .get_by_label("Record foreground applications during focus")
         .click();
     harness.run();
-    harness.get_by_label("Save preferences").click();
+    harness.get_by_label("Save changes").click();
     harness.run();
     let prefs = harness.state().1.snapshot().state.preferences;
     assert!(prefs.capture_activity);
@@ -668,7 +676,7 @@ fn deleting_data_requires_a_second_explicit_confirmation() {
     );
     harness.get_by_label("Settings").click();
     harness.run();
-    harness.get_by_label("Data and backups").click();
+    harness.get_by_label("Delete all data").scroll_to_me();
     harness.run();
     harness.get_by_label("Delete all data").click();
     harness.run();
@@ -705,13 +713,19 @@ fn settings_refresh_after_data_reset_before_saving_again() {
     );
     harness.get_by_label("Settings").click();
     harness.run();
-    harness.get_by_label("Data and backups").click();
+    harness.get_by_label("Delete all data").scroll_to_me();
     harness.run();
     harness.get_by_label("Delete all data").click();
     harness.run();
     harness.get_by_label("Confirm deletion").click();
     harness.run();
-    harness.get_by_label("Save preferences").click();
+    harness
+        .get_by_label("Play a completion sound")
+        .scroll_to_me();
+    harness.run();
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    harness.get_by_label("Save changes").click();
     harness.run();
     assert!(
         !harness
@@ -761,7 +775,13 @@ fn settings_refresh_when_a_backup_restore_changes_saved_preferences() {
         .dispatch(pomy::Command::RestoreBackup(backup), now)
         .unwrap();
     harness.run();
-    harness.get_by_label("Save preferences").click();
+    harness
+        .get_by_label("Play a completion sound")
+        .scroll_to_me();
+    harness.run();
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    harness.get_by_label("Save changes").click();
     harness.run();
     assert!(
         !harness
