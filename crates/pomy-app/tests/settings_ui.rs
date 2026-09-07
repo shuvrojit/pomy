@@ -1,5 +1,8 @@
 use eframe::egui;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
@@ -57,4 +60,57 @@ fn visible_settings_save_preferences_and_timer_changes_together() {
     assert!(!saved.state.preferences.sound);
     assert_eq!(saved.state.timer.settings().focus_minutes, 40);
     harness.get_by_label("All changes saved");
+}
+
+#[test]
+fn an_invalid_rule_keeps_save_and_discard_visible_in_a_small_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, NOW).unwrap();
+                }
+            },
+            (UiState::default(), Engine::open(path).unwrap()),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    harness.get_by_label("Add distraction rule").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Add distraction rule").click();
+    harness.run();
+    harness.get_by_label("Application pattern").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Application pattern").click();
+    harness.run();
+    harness.get_by_label("Application pattern").type_text("[");
+    harness.run();
+    assert_eq!(
+        harness
+            .get_by_label("Application pattern")
+            .value()
+            .as_deref(),
+        Some("[")
+    );
+    let save = harness.get_by_label("Save changes");
+    assert!(
+        save.accesskit_node().is_disabled(),
+        "An invalid rule must not be saved"
+    );
+    assert!(
+        save.rect().max.y <= 560.0,
+        "Validation errors must not push Save changes outside the window"
+    );
+    assert!(harness.get_by_label("Discard changes").rect().max.y <= 560.0);
+    harness.get_by_label("Discard changes").click();
+    harness.run();
+    harness.get_by_label("All changes saved");
+    let saved = harness.state().1.snapshot().state.preferences;
+    assert!(saved.sound);
+    assert!(saved.distraction_rules.is_empty());
 }

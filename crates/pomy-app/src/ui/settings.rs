@@ -105,7 +105,12 @@ impl UiState {
         ui.add_space(8.0);
         ui.separator();
         if let Some(error) = &error {
-            ui.label(RichText::new(error).size(12.0).color(colors.danger));
+            ui.label(
+                RichText::new("Fix the highlighted rule before saving.")
+                    .size(12.0)
+                    .color(colors.danger),
+            )
+            .on_hover_text(error);
         }
         ui.horizontal_wrapped(|ui| {
             ui.label(
