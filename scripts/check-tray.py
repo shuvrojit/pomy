@@ -95,6 +95,11 @@ activate()
 wait_windows(0)
 menu("Settings")
 wait_windows(1)
+# A normal window close must also leave the next tray activation ready to show.
+subprocess.run(["swaymsg", '[app_id="org.pomy.Pomy"] kill'], check=True, capture_output=True)
+wait_windows(0)
+activate()
+wait_windows(1)
 subprocess.run(["grim", "artifacts/tray-settings.png"], check=True)
 activate()
 wait_windows(0)
@@ -110,4 +115,4 @@ else:
 assert windows() == 0
 after = probe()
 assert after["phase"] == "Paused" and after["session"] == before["session"]
-print("Tray show/hide cycles, continued focus, Show/Settings, and background Quit verified")
+print("Tray show/hide cycles, reopening after close, continued focus, Show/Settings, and background Quit verified")
