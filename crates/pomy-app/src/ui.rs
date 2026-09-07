@@ -31,6 +31,7 @@ pub struct UiState {
     board: Option<uuid::Uuid>,
     editor: Option<pomy_core::Task>,
     preferences: Option<pomy_core::Preferences>,
+    excluded_apps_text: Option<String>,
     saved_preferences: Option<pomy_core::Preferences>,
     schedule: Option<pomy_core::TimerSettings>,
     saved_schedule: Option<pomy_core::TimerSettings>,

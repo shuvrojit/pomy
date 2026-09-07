@@ -11,6 +11,9 @@ impl UiState {
         snapshot: &Snapshot,
         commands: &mut Vec<Command>,
     ) {
+        if self.preferences.is_none() {
+            self.excluded_apps_text = None;
+        }
         if self.saved_preferences.as_ref() != Some(&snapshot.state.preferences) {
             let saved = &snapshot.state.preferences;
             let only_theme_changed = self.saved_preferences.as_ref().is_some_and(|previous| {
@@ -22,6 +25,7 @@ impl UiState {
                 draft.theme = saved.theme;
             } else {
                 self.preferences = Some(saved.clone());
+                self.excluded_apps_text = None;
             }
             self.saved_preferences = Some(saved.clone());
         }
@@ -39,6 +43,9 @@ impl UiState {
         let schedule = self
             .schedule
             .get_or_insert_with(|| snapshot.state.timer.settings().clone());
+        let excluded = self
+            .excluded_apps_text
+            .get_or_insert_with(|| prefs.excluded_apps.join("\n"));
         let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
         let height = (ui.available_height() - 82.0).max(120.0);
         egui::ScrollArea::vertical().id_salt("settings_content")
@@ -46,11 +53,16 @@ impl UiState {
                 ui.label(RichText::new("Settings").size(28.0).strong());
                 ui.add_space(14.0);
                 section(ui, "General", colors, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Appearance");
-                        for (theme, label) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
-                            ui.selectable_value(&mut prefs.theme, theme, label);
-                        }
+                    ui.horizontal(|ui| {
+                        let width = (ui.available_width() - 170.0).max(80.0);
+                        let label = ui.allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label("Appearance")).inner;
+                        egui::ComboBox::from_id_salt("settings_appearance").width(160.0)
+                            .selected_text(format!("{:?}", prefs.theme))
+                            .show_ui(ui, |ui| {
+                                for (theme, label) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
+                                    ui.selectable_value(&mut prefs.theme, theme, label);
+                                }
+                            }).response.labelled_by(label.id);
                     });
                     ui.add_space(6.0);
                     toggle(ui, &mut prefs.notifications, "Show session notifications", "", colors);
@@ -89,8 +101,7 @@ impl UiState {
                     number(ui, "Idle after minutes", &mut prefs.idle_minutes, 60, " min");
                     let label = ui.label("Excluded applications");
                     ui.small("Exact application names, one per line. These apps are never recorded.");
-                    let mut excluded = prefs.excluded_apps.join("\n");
-                    if ui.add(egui::TextEdit::multiline(&mut excluded).desired_width(f32::INFINITY).desired_rows(2))
+                    if ui.add(egui::TextEdit::multiline(excluded).desired_width(f32::INFINITY).desired_rows(2))
                         .labelled_by(label.id).changed() {
                         prefs.excluded_apps = excluded.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
                     }
@@ -134,6 +145,7 @@ impl UiState {
             {
                 *prefs = snapshot.state.preferences.clone();
                 *schedule = snapshot.state.timer.settings().clone();
+                *excluded = prefs.excluded_apps.join("\n");
             }
             if ui
                 .add_enabled(

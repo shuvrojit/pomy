@@ -212,3 +212,46 @@ fn cancelling_data_deletion_keeps_unsaved_settings_edits() {
             .sound
     );
 }
+
+#[test]
+fn excluded_applications_can_be_entered_on_separate_lines() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, NOW).unwrap();
+                }
+            },
+            (UiState::default(), Engine::open(&path).unwrap()),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Excluded applications").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Excluded applications").click();
+    harness.run();
+    harness
+        .get_by_label("Excluded applications")
+        .type_text("First App");
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    harness
+        .get_by_label("Excluded applications")
+        .type_text("Second App");
+    harness.run();
+    harness.get_by_label("Save changes").click();
+    harness.run();
+    assert_eq!(
+        Engine::open(path)
+            .unwrap()
+            .snapshot()
+            .state
+            .preferences
+            .excluded_apps,
+        vec!["First App", "Second App"]
+    );
+}

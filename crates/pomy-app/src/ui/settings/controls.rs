@@ -65,7 +65,7 @@ pub(super) fn section(
         .corner_radius(10)
         .inner_margin(16)
         .show(ui, |ui| {
-            ui.set_width((ui.available_width()).max(1.0));
+            ui.set_width(ui.available_width().max(1.0));
             add(ui);
         });
     ui.add_space(14.0);
@@ -164,8 +164,20 @@ pub(super) fn toggle(
 pub(super) fn number(ui: &mut egui::Ui, label: &str, value: &mut u32, max: u32, suffix: &str) {
     ui.horizontal(|ui| {
         let width = (ui.available_width() - 100.0).max(80.0);
-        let label = ui.add_sized([width, 30.0], egui::Label::new(label));
-        ui.add(egui::DragValue::new(value).range(1..=max).suffix(suffix))
-            .labelled_by(label.id);
+        let label = ui
+            .allocate_ui_with_layout(
+                egui::vec2(width, 30.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| ui.label(label),
+            )
+            .inner;
+        ui.allocate_ui_with_layout(
+            egui::vec2(90.0, 30.0),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.add(egui::DragValue::new(value).range(1..=max).suffix(suffix))
+                    .labelled_by(label.id);
+            },
+        );
     });
 }
