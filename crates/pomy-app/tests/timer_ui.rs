@@ -210,3 +210,46 @@ fn focus_now_starts_the_selected_task_and_preserves_ready_active_or_paused_break
         }
     }
 }
+
+#[test]
+fn long_task_names_remain_selectable_in_a_narrow_timer_picker() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine
+        .dispatch(Command::AddBoard("Website launch".into()), at(0))
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    let title = "Review keyboard and screen-reader accessibility across the onboarding, analytics, settings, and timer pages before launch";
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: title.into(),
+            },
+            at(0),
+        )
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, at(0)).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Focus task").click();
+    harness.run();
+    let label = format!("{title} · Website launch");
+    let task = harness.get_by_label(&label);
+    assert!(
+        task.rect().min.x >= 0.0 && task.rect().max.x <= 760.0,
+        "Long task names must wrap inside the window"
+    );
+    task.click();
+    harness.run();
+    let state = harness.state().1.snapshot().state;
+    let selected = state.timer.selected_target().unwrap().task_id.unwrap();
+    assert_eq!(state.boards.task(selected).unwrap().title, title);
+}

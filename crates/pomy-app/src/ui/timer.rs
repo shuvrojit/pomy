@@ -1,5 +1,7 @@
 use super::*;
 
+const BLUE: Color32 = Color32::from_rgb(65, 145, 247);
+
 impl UiState {
     pub(super) fn timer(
         &mut self,
@@ -14,7 +16,17 @@ impl UiState {
         } else {
             Color32::from_rgb(38, 42, 49)
         };
-        ui.visuals_mut().override_text_color = Some(text);
+        let visuals = ui.visuals_mut();
+        visuals.override_text_color = Some(text);
+        visuals.selection.bg_fill = BLUE.gamma_multiply(0.25);
+        visuals.selection.stroke = egui::Stroke::new(1.0, BLUE);
+        for widget in [
+            &mut visuals.widgets.inactive,
+            &mut visuals.widgets.hovered,
+            &mut visuals.widgets.active,
+        ] {
+            widget.corner_radius = 7.into();
+        }
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.label(RichText::new("Timer").size(28.0).strong());
         ui.weak(if timer.mode() == Mode::Focus {
@@ -63,7 +75,7 @@ impl UiState {
                         center + egui::vec2(angle.cos(), angle.sin()) * radius
                     })
                     .collect();
-                ui.painter().add(egui::Shape::line(points, (5.0, ACCENT)));
+                ui.painter().add(egui::Shape::line(points, (5.0, BLUE)));
             }
             let seconds = timer.remaining_ms().div_ceil(1_000);
             ui.put(
@@ -101,7 +113,7 @@ impl UiState {
             if ui
                 .add_sized(
                     [180.0, 42.0],
-                    egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(ACCENT),
+                    egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(BLUE),
                 )
                 .clicked()
             {
@@ -167,6 +179,11 @@ impl UiState {
             })
             .unwrap_or_else(|| "No task · focus without a task".into());
         egui::Frame::group(ui.style())
+            .fill(if ui.visuals().dark_mode {
+                Color32::from_rgb(32, 34, 38)
+            } else {
+                Color32::WHITE
+            })
             .inner_margin(12)
             .corner_radius(10)
             .show(ui, |ui| {
@@ -183,6 +200,7 @@ impl UiState {
                     .truncate()
                     .height(260.0)
                     .show_ui(ui, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                         let search = ui.add(
                             egui::TextEdit::singleline(&mut self.timer_task_search)
                                 .hint_text("Search tasks or boards")
