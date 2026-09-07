@@ -255,3 +255,35 @@ fn excluded_applications_can_be_entered_on_separate_lines() {
         vec!["First App", "Second App"]
     );
 }
+
+#[test]
+fn settings_controls_stay_inside_the_minimum_window_width() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (
+                UiState::default(),
+                Engine::open(directory.path().join("pomy.db")).unwrap(),
+            ),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    for width in [760.0, 1280.0, 760.0] {
+        harness.set_size(egui::vec2(width, 560.0));
+        harness.run();
+        for label in [
+            "Show session notifications",
+            "Play a completion sound",
+            "Launch at login",
+        ] {
+            assert!(
+                harness.get_by_label(label).rect().right() <= width,
+                "{label} must fit inside the window after resizing"
+            );
+        }
+    }
+}

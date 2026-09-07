@@ -36,7 +36,7 @@ impl UiState {
 
         let colors = Colors::new(ui.visuals().dark_mode);
         colors.apply(ui);
-        ui.set_max_width(860.0);
+        let width = ui.available_width();
         let prefs = self
             .preferences
             .get_or_insert_with(|| snapshot.state.preferences.clone());
@@ -49,13 +49,17 @@ impl UiState {
         let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
         let height = (ui.available_height() - 82.0).max(120.0);
         egui::ScrollArea::vertical().id_salt("settings_content")
-            .max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+            .max_width(width).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(width);
                 ui.label(RichText::new("Settings").size(28.0).strong());
                 ui.add_space(14.0);
                 section(ui, "General", colors, |ui| {
                     ui.horizontal(|ui| {
                         let width = (ui.available_width() - 170.0).max(80.0);
-                        let label = ui.allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label("Appearance")).inner;
+                        let label = ui.allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_min_size(egui::vec2(width, 30.0));
+                            ui.label("Appearance")
+                        }).inner;
                         egui::ComboBox::from_id_salt("settings_appearance").width(160.0)
                             .selected_text(format!("{:?}", prefs.theme))
                             .show_ui(ui, |ui| {

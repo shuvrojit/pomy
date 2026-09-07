@@ -168,13 +168,17 @@ pub(super) fn number(ui: &mut egui::Ui, label: &str, value: &mut u32, max: u32, 
             .allocate_ui_with_layout(
                 egui::vec2(width, 30.0),
                 egui::Layout::left_to_right(egui::Align::Center),
-                |ui| ui.label(label),
+                |ui| {
+                    ui.set_min_size(egui::vec2(width, 30.0));
+                    ui.label(label)
+                },
             )
             .inner;
         ui.allocate_ui_with_layout(
             egui::vec2(90.0, 30.0),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
+                ui.set_min_size(egui::vec2(90.0, 30.0));
                 ui.add(egui::DragValue::new(value).range(1..=max).suffix(suffix))
                     .labelled_by(label.id);
             },
