@@ -1,3 +1,5 @@
+mod charts;
+
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use pomy_core::{Activity, HistoryQuery, Report, Session};
@@ -38,7 +40,16 @@ impl HistoryView {
         snapshot: &Snapshot,
         commands: &mut Vec<Command>,
     ) {
-        ui.heading("See where your time went.");
+        let colors = charts::Colors::new(ui.visuals().dark_mode);
+        colors.apply(ui);
+        ui.label(
+            egui::RichText::new("PERSONAL / INSIGHTS")
+                .size(10.0)
+                .color(colors.muted),
+        );
+        ui.label(egui::RichText::new("Analytics").size(28.0).strong());
+        ui.label(egui::RichText::new("See where your time went.").color(colors.muted));
+        ui.add_space(16.0);
         ui.horizontal_wrapped(|ui| {
             for (period, label) in [
                 (Period::Day, "Day"),
@@ -133,15 +144,10 @@ impl HistoryView {
         let report =
             Report::from_sessions(&sessions, &snapshot.state.preferences.distraction_rules);
         ui.add_space(12.0);
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(format!("Focus time: {}", duration(report.focus_ms)));
-                ui.label(format!("Focus ratio: {}", percent(report.focus_percent())));
-                ui.label(format!("Coverage: {}", percent(report.coverage_percent())));
-            });
-            ui.label(format!("Idle: {}   ·   Unknown: {}   ·   Distracting: {}", duration(report.idle_ms), duration(report.unknown_ms), duration(report.distracting_ms)));
-            ui.small("Focus ratio = non-distracting / classifiable active time. Idle and unknown time are separate. Current rules are applied to recorded history.");
-        });
+        charts::summary(ui, &report, sessions.len(), colors);
+        ui.add_space(6.0);
+        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button("Export this view as CSV").clicked()
                 && let Some(path) = rfd::FileDialog::new()
