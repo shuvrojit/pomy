@@ -202,7 +202,39 @@ impl UiState {
             return;
         };
         ui.add_space(18.0);
+        ui.label(
+            RichText::new("Drag cards to move or reorder them. Press Esc to cancel.")
+                .size(11.0)
+                .color(colors.muted),
+        );
+        ui.add_space(4.0);
         self.board_lanes(ui, snapshot, board, &colors, commands);
+        if let Some(source) = egui::DragAndDrop::payload::<uuid::Uuid>(ui.ctx())
+            && let Some(task) = book.task(*source)
+            && let Some(pointer) = ui.ctx().pointer_interact_pos()
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            egui::Area::new(egui::Id::new("task_drag_preview"))
+                .order(egui::Order::Tooltip)
+                .interactable(false)
+                .fixed_pos(pointer + egui::vec2(14.0, 14.0))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(colors.card)
+                        .stroke(egui::Stroke::new(1.5, BLUE))
+                        .corner_radius(10)
+                        .inner_margin(12)
+                        .show(ui, |ui| {
+                            ui.set_max_width(220.0);
+                            ui.label(RichText::new(&task.title).strong().color(colors.text));
+                            ui.label(
+                                RichText::new("Release to place · Esc to cancel")
+                                    .size(11.0)
+                                    .color(colors.muted),
+                            );
+                        });
+                });
+        }
     }
 }
 
@@ -555,6 +587,8 @@ impl UiState {
                             // egui paints drop zones using their parent widget colors.
                             ui.visuals_mut().widgets.inactive.bg_fill = colors.surface;
                             ui.visuals_mut().widgets.active.bg_fill = colors.selected;
+                            ui.visuals_mut().widgets.active.bg_stroke =
+                                egui::Stroke::new(2.0, BLUE);
                             let frame = egui::Frame::new()
                                 .fill(colors.surface)
                                 .stroke(egui::Stroke::new(1.0, colors.border))
@@ -639,14 +673,36 @@ impl UiState {
                                     }
                                     for task in tasks {
                                         let response = self.task_card(ui, snapshot, task, commands);
+                                        let below = ui
+                                            .input(|i| i.pointer.interact_pos())
+                                            .is_some_and(|pos| pos.y > response.rect.center().y);
+                                        if response
+                                            .dnd_hover_payload::<uuid::Uuid>()
+                                            .is_some_and(|source| *source != task.id)
+                                        {
+                                            let y = if below {
+                                                response.rect.bottom() + 4.0
+                                            } else {
+                                                response.rect.top() - 4.0
+                                            };
+                                            ui.painter().hline(
+                                                response.rect.x_range(),
+                                                y,
+                                                egui::Stroke::new(3.0, BLUE),
+                                            );
+                                        }
                                         if let Some(source) =
                                             response.dnd_release_payload::<uuid::Uuid>()
+                                            && *source != task.id
                                         {
                                             let mut position = column
                                                 .task_ids
                                                 .iter()
                                                 .position(|id| *id == task.id)
                                                 .unwrap_or(0);
+                                            if below {
+                                                position += 1;
+                                            }
                                             if column
                                                 .task_ids
                                                 .iter()
@@ -764,107 +820,142 @@ impl UiState {
             .selected_target()
             .is_some_and(|t| t.task_id == Some(task.id));
         ui.push_id(task.id, |ui| {
-            ui.dnd_drag_source(egui::Id::new(("task_drag", task.id)), task.id, |ui| {
-                egui::Frame::new()
-                    .fill(colors.card)
-                    .stroke(egui::Stroke::new(
-                        1.0,
-                        if focused { BLUE } else { colors.border },
-                    ))
-                    .corner_radius(10)
-                    .inner_margin(12)
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 10.0);
-                        ui.horizontal_top(|ui| {
-                            let title_width = (ui.available_width() - 32.0).max(80.0);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(title_width, 20.0),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&task.title).size(14.0).strong(),
-                                        )
-                                        .wrap(),
-                                    );
-                                },
-                            );
-                            ui.scope(|ui| {
-                                ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
-                                self.task_options(ui, snapshot, task, commands);
-                            });
-                        });
-                        if !task.description.trim().is_empty() {
-                            let line = task
-                                .description
-                                .lines()
-                                .find(|line| !line.trim().is_empty())
-                                .unwrap_or_default();
-                            let mut preview: String = line.chars().take(100).collect();
-                            if line.chars().count() > 100 {
-                                preview.push('…');
-                            }
-                            ui.label(RichText::new(preview).size(12.0).color(colors.muted));
+            let response = ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .id_salt("task_drag")
+                        .sense(egui::Sense::drag()),
+                    |ui| {
+                        ui.style_mut().interaction.selectable_labels = false;
+                        if egui::DragAndDrop::payload::<uuid::Uuid>(ui.ctx())
+                            .is_some_and(|source| *source == task.id)
+                        {
+                            ui.multiply_opacity(0.45);
                         }
-                        let actual: u64 = snapshot
-                            .history
-                            .iter()
-                            .map(|s| s.time_for_task(task.id))
-                            .sum::<u64>()
-                            + snapshot
-                                .state
-                                .timer
-                                .session()
-                                .map(|s| s.time_for_task(task.id))
-                                .unwrap_or(0);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new(format!("{} min estimate", task.estimate_minutes))
-                                    .size(11.0)
-                                    .color(colors.muted),
-                            );
-                            ui.label(
-                                RichText::new(format!("{} focused", history::duration(actual)))
-                                    .size(11.0)
-                                    .color(if focused { BLUE } else { colors.muted }),
-                            );
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().button_padding = egui::vec2(8.0, 5.0);
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new("Focus").size(12.0).color(Color32::WHITE),
-                                    )
-                                    .fill(BLUE),
-                                )
-                                .clicked()
-                            {
-                                commands.push(Command::FocusTask(task.id));
-                                self.page = Page::Timer;
-                            }
-                            if ui.button(RichText::new("Edit").size(12.0)).clicked() {
-                                self.editor = Some(task.clone());
-                            }
-                            if let Some(done) = snapshot
-                                .state
-                                .boards
-                                .role_column(task.board_id, pomy_core::ColumnRole::Done)
-                                && done != task.column_id
-                                && ui.button(RichText::new("Complete").size(12.0)).clicked()
-                            {
-                                commands.push(Command::MoveTask {
-                                    id: task.id,
-                                    column: done,
-                                    position: usize::MAX,
+                        egui::Frame::new()
+                            .fill(colors.card)
+                            .stroke(egui::Stroke::new(
+                                1.0,
+                                if focused { BLUE } else { colors.border },
+                            ))
+                            .corner_radius(10)
+                            .inner_margin(12)
+                            .show(ui, |ui| {
+                                ui.set_min_width(ui.available_width());
+                                ui.spacing_mut().item_spacing = egui::vec2(6.0, 10.0);
+                                ui.horizontal_top(|ui| {
+                                    let (grip, _) = ui.allocate_exact_size(
+                                        egui::vec2(10.0, 18.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    for x in [2.0, 7.0] {
+                                        for y in [4.0, 9.0, 14.0] {
+                                            ui.painter().circle_filled(
+                                                grip.min + egui::vec2(x, y),
+                                                1.3,
+                                                colors.muted,
+                                            );
+                                        }
+                                    }
+                                    let title_width = (ui.available_width() - 32.0).max(80.0);
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(title_width, 20.0),
+                                        egui::Layout::top_down(egui::Align::Min),
+                                        |ui| {
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(&task.title).size(14.0).strong(),
+                                                )
+                                                .wrap(),
+                                            );
+                                        },
+                                    );
+                                    ui.scope(|ui| {
+                                        ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
+                                        self.task_options(ui, snapshot, task, commands);
+                                    });
                                 });
-                            }
-                        });
-                    })
-                    .response
-            })
-            .response
+                                if !task.description.trim().is_empty() {
+                                    let line = task
+                                        .description
+                                        .lines()
+                                        .find(|line| !line.trim().is_empty())
+                                        .unwrap_or_default();
+                                    let mut preview: String = line.chars().take(100).collect();
+                                    if line.chars().count() > 100 {
+                                        preview.push('…');
+                                    }
+                                    ui.label(RichText::new(preview).size(12.0).color(colors.muted));
+                                }
+                                let actual: u64 = snapshot
+                                    .history
+                                    .iter()
+                                    .map(|s| s.time_for_task(task.id))
+                                    .sum::<u64>()
+                                    + snapshot
+                                        .state
+                                        .timer
+                                        .session()
+                                        .map(|s| s.time_for_task(task.id))
+                                        .unwrap_or(0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} min estimate",
+                                            task.estimate_minutes
+                                        ))
+                                        .size(11.0)
+                                        .color(colors.muted),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} focused",
+                                            history::duration(actual)
+                                        ))
+                                        .size(11.0)
+                                        .color(if focused { BLUE } else { colors.muted }),
+                                    );
+                                });
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().button_padding = egui::vec2(8.0, 5.0);
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new("Focus")
+                                                    .size(12.0)
+                                                    .color(Color32::WHITE),
+                                            )
+                                            .fill(BLUE),
+                                        )
+                                        .clicked()
+                                    {
+                                        commands.push(Command::FocusTask(task.id));
+                                        self.page = Page::Timer;
+                                    }
+                                    if ui.button(RichText::new("Edit").size(12.0)).clicked() {
+                                        self.editor = Some(task.clone());
+                                    }
+                                    if let Some(done) = snapshot
+                                        .state
+                                        .boards
+                                        .role_column(task.board_id, pomy_core::ColumnRole::Done)
+                                        && done != task.column_id
+                                        && ui.button(RichText::new("Complete").size(12.0)).clicked()
+                                    {
+                                        commands.push(Command::MoveTask {
+                                            id: task.id,
+                                            column: done,
+                                            position: usize::MAX,
+                                        });
+                                    }
+                                });
+                            })
+                            .response
+                    },
+                )
+                .response;
+            response.dnd_set_drag_payload(task.id);
+            response.on_hover_cursor(egui::CursorIcon::Grab)
         })
         .inner
     }
