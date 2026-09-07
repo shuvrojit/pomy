@@ -270,14 +270,17 @@ pub(super) fn trend(
                     .color(colors.muted),
             );
         }
-        ui.collapsing("View chart data", |ui| {
-            ui.small("Intervals with no recorded focus are shown as zero.");
-            ui.horizontal_wrapped(|ui| {
-                for bucket in &buckets {
-                    ui.label(format!("{} · {}", bucket.label, duration(bucket.ms)));
-                }
+        egui::CollapsingHeader::new("View chart data")
+            .id_salt("analytics_chart_data")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.small("Intervals with no recorded focus are shown as zero.");
+                ui.horizontal_wrapped(|ui| {
+                    for bucket in &buckets {
+                        ui.label(format!("{} · {}", bucket.label, duration(bucket.ms)));
+                    }
+                });
             });
-        });
     });
 }
 

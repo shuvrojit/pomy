@@ -17,6 +17,85 @@ fn advance(timer: &mut Timer, start: i64, from: u64, to: u64) {
 }
 
 #[test]
+fn analytics_details_are_open_without_expanding_any_section() {
+    use pomy_core::{Activity, FocusTarget, Mode};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut state = AppState::default();
+    let board = state.boards.add_board("Work").unwrap();
+    let task = state.boards.add_task(board, "Write the brief").unwrap();
+    state
+        .boards
+        .edit_task(task, "Write the brief", "", 25)
+        .unwrap();
+    let start = Local::now().date_naive().and_hms_opt(9, 0, 0).unwrap();
+    let start = Local
+        .from_local_datetime(&start)
+        .earliest()
+        .unwrap()
+        .timestamp_millis();
+    let mut timer = Timer::new(TimerSettings::default());
+    timer.select_target(
+        Some(FocusTarget {
+            board_id: board,
+            task_id: Some(task),
+        }),
+        stamp(start, 0),
+    );
+    timer.start(stamp(start, 0)).unwrap();
+    timer.observe(
+        Activity::App {
+            name: "Editor".into(),
+            title: None,
+        },
+        stamp(start, 0),
+    );
+    advance(&mut timer, start, 0, 60);
+    timer.finish_early(stamp(start, 60)).unwrap();
+    let mut sessions = timer.take_finished();
+    timer.set_mode(Mode::ShortBreak).unwrap();
+    timer.start(stamp(start, 60)).unwrap();
+    advance(&mut timer, start, 60, 120);
+    timer.finish_early(stamp(start, 120)).unwrap();
+    sessions.extend(timer.take_finished());
+    pomy_storage::Store::open(&path)
+        .unwrap()
+        .commit(&state, &sessions)
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1120.0, 900.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), Engine::open(path).unwrap()),
+        );
+    harness.get_by_label("History").click();
+    harness.run();
+    // Scroll to content directly; never click a disclosure arrow to reveal it.
+    for label in [
+        "09:00 · 1 min",
+        "Mon",
+        "Write the brief  ·  1 min in this view / 25 min estimated",
+        "09:00:00   1 min   Editor   ·   Write the brief",
+    ] {
+        harness.get_by_label(label).scroll_to_me();
+        harness.run();
+        harness.get_by_label(label);
+    }
+    let break_label = format!(
+        "{}  ·  SHORT BREAK  ·  1 min",
+        Local
+            .timestamp_millis_opt(start + 60_000)
+            .unwrap()
+            .format("%a %d %b · %H:%M")
+    );
+    harness.get_by_label(&break_label).scroll_to_me();
+    harness.run();
+    harness.get_by_label(&break_label);
+}
+
+#[test]
 fn analytics_filters_update_the_breakdown_and_application_charts_together() {
     use pomy_core::{Activity, DistractionRule, FocusTarget};
     let directory = tempfile::tempdir().unwrap();
@@ -124,8 +203,6 @@ fn analytics_filters_update_the_breakdown_and_application_charts_together() {
     harness.get_by_label("Focus ratio: 0%");
     harness.get_by_label("Coverage: 100%");
     harness.get_by_label("Unknown · 0 s");
-    harness.get_by_label("View chart data").click();
-    harness.run();
     harness.get_by_label("09:00 · 2 min");
     harness.get_by_label("Clear filters").click();
     harness.run();
@@ -170,8 +247,6 @@ fn focus_chart_splits_midnight_and_excludes_a_pause() {
         harness.query_by_label("Focus over time").is_some(),
         "History needs an hourly focus chart"
     );
-    harness.get_by_label("View chart data").click();
-    harness.run();
     harness.get_by_label("00:00 · 5 min");
     harness.get_by_label("Previous").click();
     harness.run();
@@ -234,8 +309,6 @@ fn month_view_labels_its_range_and_filters_daily_bars_by_task() {
     );
     harness.get_by_label("Focus time: 20 min");
     harness.get_by_label("Sessions: 2");
-    harness.get_by_label("View chart data").click();
-    harness.run();
     harness.get_by_label(&format!("{} · 8 min", first.format("%a %d %b")));
     harness.get_by_label(&format!(
         "{} · 12 min",
