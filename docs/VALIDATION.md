@@ -1,7 +1,7 @@
 # Validation record
 
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
-Board and analytics UI validation refreshed on 2026-09-07 on the same host.
+Board, analytics, and settings UI validation refreshed on 2026-09-07 on the same host.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -10,12 +10,13 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 67 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 73 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
+| Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -47,7 +48,7 @@ Tests cover countdown and interruption ordering, recovery, task switches and pau
 break cycles, extensions at expiry, imported counter overflow, privacy redaction,
 unknown observations, focus ratio/coverage, interval filtering, and board invariants.
 Real SQLite fixtures cover reopen, idempotence, write failure rollback/retry, backup
-replacement, malformed input rejection, and deletion. Twenty-one egui interaction tests cover
+replacement, malformed input rejection, and deletion. Twenty-seven egui interaction tests cover
 the primary user workflows, sidebar collapse and navigation, persistent theme changes,
 board creation in both sidebar sizes at the 760×560 minimum window size, and preservation
 of unsaved settings when changing themes. The four sidebar tests were observed
@@ -69,6 +70,14 @@ and monthly bars honor task filters, include zero days, and handle empty ranges.
 Unknown observations remain unknown, and application filtering can be cleared in one
 action. The native analytics fixture seeds fourteen days of disposable sessions for
 day/week/month, light/dark, stacked, and minimum-size previews.
+
+The settings refresh adds six red/green GUI tests: saving preference and timer edits
+together, keeping validation actions within the minimum window size, reporting storage
+failures until a retry succeeds, preserving drafts when deletion is cancelled, and
+entering excluded applications on separate lines, and keeping controls inside the
+window when resizing between desktop and minimum widths. The storage-failure check uses a
+temporary SQLite failure fixture; reopening the engine verifies the persisted values.
+Existing consent, theme/draft, deletion, and backup-restore checks use the new form.
 
 ## Native desktop acceptance
 

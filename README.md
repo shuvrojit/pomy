@@ -120,6 +120,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   them. A calendar, task estimates versus actual time, and dated session details
   remain below the charts. Dates use local time, and pauses are excluded. Charts
   adapt to narrow windows and support both themes.
+- **Settings:** edit controls directly in a single scrolling form. **Save changes**
+  applies preference and timer edits together; **Discard changes** restores the saved
+  values. The save bar stays visible while you scroll. Timer controls are locked
+  during active or paused sessions. **Desktop status** opens a separate diagnostics
+  window, and deleting data still requires confirmation.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
   and an optional global start/pause shortcut. Closing hides the window only when a
   tray host is available. Quit pauses and saves active work.
@@ -220,6 +225,15 @@ POMY_UI_SMOKE=1 POMY_ANALYTICS_SMOKE=1 POMY_BINARY=target/release-build/release/
 This writes `artifacts/analytics-dark.png`, `analytics-light.png`, `analytics-week.png`,
 `analytics-month.png`, `analytics-stacked.png`, and `analytics-narrow.png`. It uses
 an unused temporary database and its own desktop session.
+
+To inspect Settings in both themes, at the minimum window size, and with unsaved edits:
+
+```sh
+POMY_UI_SMOKE=1 POMY_SETTINGS_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This writes `artifacts/settings-dark.png`, `settings-light.png`, `settings-narrow.png`,
+and `settings-unsaved.png` using a fresh temporary data directory.
 
 ## Packages
 

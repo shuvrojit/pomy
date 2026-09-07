@@ -26,6 +26,7 @@ for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; don
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     pomy_smoke_seconds=45
+    if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=75
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
@@ -64,7 +65,16 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     # From Settings, skip New board and activate Light theme.
     wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
     grim artifacts/sidebar-light.png
-    if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then
+        cp artifacts/settings.png artifacts/settings-dark.png
+        cp artifacts/sidebar-light.png artifacts/settings-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/settings-narrow.png
+        # From Light in the sidebar, tab through appearance and notifications to sound.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k space -s 1000
+        grim artifacts/settings-unsaved.png
+    elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         cp artifacts/history.png artifacts/analytics-dark.png
         # From Light, return to History. Then reach the range controls by Tab.
         wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
