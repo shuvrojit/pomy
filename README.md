@@ -116,7 +116,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   recorded interval; completing or archiving the selected task continues unassigned.
   Search results identify their board and column; clearing search returns to the
   selected board. The **…** menus hold board, column, and task options; **Archived**
-  holds restoration controls.
+  holds restoration controls. Drag a card by its grip, title, or body to move it.
+  A floating preview follows the pointer, and a blue line shows placement before
+  or after another card. Drop in an empty column or its open space to append.
+  Changes save on release; press **Esc** or drop outside the columns to cancel.
+  Focus, Edit, Complete, and the task menu remain clickable.
 - **History / analytics:** summary cards for recorded focus, session count, focus ratio,
   and tracking coverage. The focus chart shows hourly bars for a day and daily bars
   for a week or month; hover for values or read the open **Chart data** section. An activity
@@ -232,6 +236,18 @@ POMY_UI_SMOKE=1 POMY_BOARD_SMOKE=1 POMY_BINARY=target/release-build/release/pomy
 This uses disposable sample projects and writes `artifacts/boards.png`,
 `boards-light.png`, and `boards-narrow.png`. The fixture example refuses to overwrite
 an existing database.
+
+To check actual pointer dragging between columns and reordering within a column:
+
+```sh
+POMY_UI_SMOKE=1 POMY_BOARD_DRAG_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This creates a virtual pointer connected only to the private test compositor,
+drags a task between columns and then to the top of its new column, and verifies
+the saved order after exiting. It captures `artifacts/board-drag-before.png`,
+`board-dragging.png`, `board-drag-moved.png`, `board-reordering.png`, and
+`board-drag-after.png` using disposable data.
 
 To inspect populated analytics with disposable sample sessions:
 

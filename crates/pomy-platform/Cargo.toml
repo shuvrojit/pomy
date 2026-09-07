@@ -28,3 +28,6 @@ block2 = "0.6"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }

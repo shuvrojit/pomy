@@ -3,6 +3,7 @@
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
 Board, analytics, settings, and timer UI validation refreshed on 2026-09-07 on the same host.
 Background operation, explicit Quit, and tray activation validated on 2026-09-08.
+Board dragging and drop placement validated on 2026-09-08.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -11,11 +12,12 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 80 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 84 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
+| Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
@@ -37,7 +39,7 @@ were compared directly after extraction.
 
 Those packages predate the UI refreshes. Rebuild packages or use `make install`
 to include the current interface and background behavior. Windows application type
-checking was repeated for the background changes; its Clippy check and the macOS
+checking was repeated for the current changes; its Clippy check and the macOS
 checks refer to the initial build. Native runtime checks were performed on Linux.
 
 The Windows check uses the installed SQLite pkg-config metadata to avoid needing a
@@ -67,6 +69,15 @@ and vertical card stacking with three lanes fitting the desktop window. The layo
 regression was caught in a populated native preview, reproduced in the GUI test, and
 fixed before the final visual checks. The native fixture includes long task titles and
 captures dark, light, and 760×560 layouts without opening existing records.
+
+The drag refresh adds four GUI checks using pointer events and real temporary SQLite:
+dragging from the card body into an empty lane saves only on release; dropping below
+a card places the task after it within or across lanes; Esc and outside drops cancel;
+and dropping between cards preserves the intended order. The first two checks were
+observed failing before implementation. Existing Focus, Edit, Complete, and task-menu
+tests caught an input-priority regression and pass with the final drag surface.
+The native check uses the Wayland virtual-pointer protocol through safe client APIs
+in the disposable compositor, then reopens the fixture engine to verify placement.
 
 The initial analytics refresh adds three red/green GUI tests against real temporary SQLite
 history: hourly buckets split a session at midnight and exclude its pause; board and

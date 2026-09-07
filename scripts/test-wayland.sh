@@ -39,12 +39,16 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
+    if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=65
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
-    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
     "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds "$pomy_smoke_seconds" > "$pomy_run/app.log" 2>&1 &
@@ -62,7 +66,15 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+        wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
+        grim artifacts/board-drag-before.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 400 385 720 408 artifacts/board-dragging.png
+        grim artifacts/board-drag-moved.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 750 520 720 335 artifacts/board-reordering.png
+        grim artifacts/board-drag-after.png
+        wtype -s 1000 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
     elif [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
         sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
@@ -168,5 +180,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     cat "$pomy_run/app.log"
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify
+    fi
+    if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-drag
     fi
 fi

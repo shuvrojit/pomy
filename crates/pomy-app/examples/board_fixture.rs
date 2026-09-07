@@ -8,6 +8,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(std::path::PathBuf::from)
         .ok_or("Usage: board_fixture <unused-data-directory>")?;
     let database = directory.join("pomy.db");
+    if std::env::args().nth(2).as_deref() == Some("--verify-drag") {
+        if !database.is_file() {
+            return Err("The preview database does not exist".into());
+        }
+        let state = Engine::open(database)?.snapshot().state;
+        let board = state
+            .boards
+            .boards
+            .iter()
+            .find(|b| b.name == "Website launch")
+            .ok_or("Preview board missing")?;
+        let progress = state
+            .boards
+            .role_column(board.id, ColumnRole::InProgress)
+            .unwrap();
+        let titles: Vec<_> = state
+            .boards
+            .tasks_in(progress)
+            .iter()
+            .map(|t| t.title.clone())
+            .collect();
+        if titles
+            != [
+                "Sketch the onboarding flow",
+                "Design the landing page",
+                "Draft the project brief",
+            ]
+        {
+            return Err(
+                format!("Native drag did not move and reorder the task: {titles:?}").into(),
+            );
+        }
+        if state.boards.tasks.len() != 6 {
+            return Err("Dragging changed the number of tasks".into());
+        }
+        println!("Native card dragging and reordering persisted without duplicating tasks");
+        return Ok(());
+    }
     if database.exists() {
         return Err("Refusing to overwrite an existing database".into());
     }
