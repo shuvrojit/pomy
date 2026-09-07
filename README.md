@@ -100,6 +100,12 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
 - **Timer:** 25-minute focus, 5-minute short break, 15-minute long break after four
   completed focus sessions. Customize durations and automatic transitions in Settings.
   Pause/resume, extend by 5 or 10 minutes, save partial work, discard, or change modes.
+  Choose a task directly in the timer's searchable picker; results show their board
+  and exclude completed or archived tasks. Selecting a task moves it to In Progress;
+  **No task** keeps focus unassigned.
+  **Focus now** starts the chosen task even when a break is selected. During an active
+  or paused break, **Finish break & focus** saves the break and starts focus.
+  Switching tasks during focus preserves each task's recorded time.
 - **Boards:** switch between projects using the board tabs. **Create a board** opens
   a focused dialog; Enter creates it and Escape cancels. Each column has **Add task**
   for adding work directly to that stage, with Enter for quick entry and Escape to
@@ -231,6 +237,17 @@ This writes `artifacts/analytics-dark.png`, `analytics-light.png`, `analytics-we
 `analytics-details-narrow.png` showing the expanded
 sections. It uses an unused temporary database with sample focus and break sessions
 and its own desktop session.
+
+To inspect the timer's task picker and start focus from a selected break:
+
+```sh
+POMY_UI_SMOKE=1 POMY_TIMER_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This uses disposable tasks, captures `artifacts/timer-dark.png`, `timer-light.png`,
+`timer-picker-narrow.png`, `timer-search.png`, `timer-selected.png`, and
+`timer-focusing.png`, and verifies that keyboard selection started recorded focus
+on the chosen task.
 
 To inspect Settings in both themes, at the minimum window size, and with unsaved edits:
 

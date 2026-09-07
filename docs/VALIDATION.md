@@ -1,7 +1,7 @@
 # Validation record
 
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
-Board, analytics, and settings UI validation refreshed on 2026-09-07 on the same host.
+Board, analytics, settings, and timer UI validation refreshed on 2026-09-07 on the same host.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -10,13 +10,14 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 75 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 79 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
+| Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -85,6 +86,14 @@ entering excluded applications on separate lines, and keeping controls inside th
 window when resizing between desktop and minimum widths. The storage-failure check uses a
 temporary SQLite failure fixture; reopening the engine verifies the persisted values.
 Existing consent, theme/draft, deletion, and backup-restore checks use the new form.
+
+The timer refresh adds four red/green GUI tests: searching active tasks and preserving
+per-task time when switching; starting focus from ready, running, paused, or completed
+breaks without losing recorded break time; keeping long task names selectable at
+760×560; and keyboard search, selection, and starting focus without returning to the
+sidebar. The existing lock-event test also verifies that the new focus action cannot
+resume a locked timer. The native timer fixture verifies persisted selection and
+recorded focus through the engine after keyboard interaction and a clean app exit.
 
 ## Native desktop acceptance
 

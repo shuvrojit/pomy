@@ -26,8 +26,11 @@ for pomy_ipc in "$pomy_run"/sway-ipc.*.sock; do export SWAYSOCK="$pomy_ipc"; don
 cargo test -p pomy-platform --test native_wayland --locked --target-dir target/desktop -j 2 -- --ignored
 if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     pomy_smoke_seconds=45
+    if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
-    if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
+    elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
@@ -48,86 +51,107 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    # A virtual keyboard belongs only to this isolated Wayland connection.
-    # Headless seats have no pointer device, so navigate accessible buttons by Tab.
-    wtype -s 1000 -k Tab -s 1000
-    pomy_previous=timer
-    for pomy_page in boards history settings; do
-        wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
+    if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
+        cp artifacts/timer.png artifacts/timer-dark.png
+        # Reach Light (sixth sidebar control), then the timer's task picker.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/timer-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/timer-picker-narrow.png
+        wtype -s 1000 'landing' -s 1000
         sleep 0.5
-        grim "artifacts/$pomy_page.png"
-        if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ] && [ "$pomy_page" = history ]; then
-            swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
-            sleep 1
-            grim artifacts/analytics-details-dark.png
-            swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
-            sleep 1
-        fi
-        if cmp -s "artifacts/$pomy_previous.png" "artifacts/$pomy_page.png"; then
-            printf 'Navigation did not render %s\n' "$pomy_page" >&2
-            exit 1
-        fi
-        pomy_previous=$pomy_page
-    done
-    # From Settings, skip New board and activate Light theme.
-    wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
-    grim artifacts/sidebar-light.png
-    if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then
-        cp artifacts/settings.png artifacts/settings-dark.png
-        cp artifacts/sidebar-light.png artifacts/settings-light.png
-        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
-        sleep 1
-        grim artifacts/settings-narrow.png
-        # From Light in the sidebar, tab through appearance and notifications to sound.
-        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k space -s 1000
-        grim artifacts/settings-unsaved.png
-    elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
-        cp artifacts/history.png artifacts/analytics-dark.png
-        # From Light, return to History. Then reach the range controls by Tab.
-        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
-        grim artifacts/analytics-light.png
-        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
-        sleep 1
-        grim artifacts/analytics-details-light.png
-        swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
-        sleep 1
-        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
-        grim artifacts/analytics-week.png
-        wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
-        grim artifacts/analytics-month.png
-        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
-        swaymsg output HEADLESS-1 mode 760x1100 > /dev/null
-        sleep 1
-        grim artifacts/analytics-stacked.png
-        swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
-        sleep 1
-        grim artifacts/analytics-details-narrow.png
-        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
-        sleep 1
-        grim artifacts/analytics-narrow.png
-    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
-        # Return from the light-theme control to Boards using this private keyboard.
-        wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
-        grim artifacts/boards-light.png
-        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
-        sleep 1
-        grim artifacts/boards-narrow.png
-    else
-        # Skip Dark theme and activate the collapse button.
+        grim artifacts/timer-search.png
         wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
-        grim artifacts/sidebar-collapsed-light.png
-        # The preceding control in the icon rail switches to the opposite theme.
-        wtype -s 1000 -M shift -k Tab -m shift -s 1000 -k Return -s 1000
-        grim artifacts/sidebar-collapsed-dark.png
-        for pomy_pair in 'settings sidebar-light' 'sidebar-light sidebar-collapsed-light' 'sidebar-collapsed-light sidebar-collapsed-dark'; do
-            set -- $pomy_pair
-            if cmp -s "artifacts/$1.png" "artifacts/$2.png"; then
-                printf 'Sidebar control did not render %s\n' "$2" >&2
+        grim artifacts/timer-selected.png
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/timer-focusing.png
+    else
+        # A virtual keyboard belongs only to this isolated Wayland connection.
+        # Headless seats have no pointer device, so navigate accessible buttons by Tab.
+        wtype -s 1000 -k Tab -s 1000
+        pomy_previous=timer
+        for pomy_page in boards history settings; do
+            wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
+            sleep 0.5
+            grim "artifacts/$pomy_page.png"
+            if [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ] && [ "$pomy_page" = history ]; then
+                swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+                sleep 1
+                grim artifacts/analytics-details-dark.png
+                swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+                sleep 1
+            fi
+            if cmp -s "artifacts/$pomy_previous.png" "artifacts/$pomy_page.png"; then
+                printf 'Navigation did not render %s\n' "$pomy_page" >&2
                 exit 1
             fi
+            pomy_previous=$pomy_page
         done
+        # From Settings, skip New board and activate Light theme.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/sidebar-light.png
+        if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then
+            cp artifacts/settings.png artifacts/settings-dark.png
+            cp artifacts/sidebar-light.png artifacts/settings-light.png
+            swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+            sleep 1
+            grim artifacts/settings-narrow.png
+            # From Light in the sidebar, tab through appearance and notifications to sound.
+            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k space -s 1000
+            grim artifacts/settings-unsaved.png
+        elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
+            cp artifacts/history.png artifacts/analytics-dark.png
+            # From Light, return to History. Then reach the range controls by Tab.
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            grim artifacts/analytics-light.png
+            swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+            sleep 1
+            grim artifacts/analytics-details-light.png
+            swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+            sleep 1
+            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+            grim artifacts/analytics-week.png
+            wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
+            grim artifacts/analytics-month.png
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            swaymsg output HEADLESS-1 mode 760x1100 > /dev/null
+            sleep 1
+            grim artifacts/analytics-stacked.png
+            swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
+            sleep 1
+            grim artifacts/analytics-details-narrow.png
+            swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+            sleep 1
+            grim artifacts/analytics-narrow.png
+        elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
+            # Return from the light-theme control to Boards using this private keyboard.
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            grim artifacts/boards-light.png
+            swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+            sleep 1
+            grim artifacts/boards-narrow.png
+        else
+            # Skip Dark theme and activate the collapse button.
+            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+            grim artifacts/sidebar-collapsed-light.png
+            # The preceding control in the icon rail switches to the opposite theme.
+            wtype -s 1000 -M shift -k Tab -m shift -s 1000 -k Return -s 1000
+            grim artifacts/sidebar-collapsed-dark.png
+            for pomy_pair in 'settings sidebar-light' 'sidebar-light sidebar-collapsed-light' 'sidebar-collapsed-light sidebar-collapsed-dark'; do
+                set -- $pomy_pair
+                if cmp -s "artifacts/$1.png" "artifacts/$2.png"; then
+                    printf 'Sidebar control did not render %s\n' "$2" >&2
+                    exit 1
+                fi
+            done
+        fi
     fi
     wait "$pomy_app"
     pomy_app=
     cat "$pomy_run/app.log"
+    if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify
+    fi
 fi
