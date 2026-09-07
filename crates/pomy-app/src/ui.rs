@@ -5,6 +5,7 @@ mod boards;
 mod history;
 mod navigation;
 mod settings;
+mod timer;
 
 const ACCENT: Color32 = Color32::from_rgb(190, 76, 49);
 
@@ -22,6 +23,7 @@ pub struct UiState {
     pub page: Page,
     pub desktop_status: Vec<(String, String)>,
     navigation_collapsed: bool,
+    timer_task_search: String,
     focus_board_name: bool,
     board_composer_open: bool,
     board_name: String,
@@ -161,134 +163,6 @@ impl UiState {
             }
         }
         commands
-    }
-    fn timer(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, commands: &mut Vec<Command>) {
-        let timer = &snapshot.state.timer;
-        ui.label(RichText::new("YOUR NEXT SMALL STEP").small().weak());
-        ui.heading(match timer.mode() {
-            Mode::Focus => "Make time for what matters.",
-            _ => "A moment to recharge.",
-        });
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            for mode in [Mode::Focus, Mode::ShortBreak, Mode::LongBreak] {
-                if ui
-                    .add_enabled(
-                        !matches!(timer.phase(), Phase::Running | Phase::Paused),
-                        egui::Button::new(mode_name(mode)).selected(timer.mode() == mode),
-                    )
-                    .clicked()
-                {
-                    commands.push(Command::Mode(mode));
-                }
-            }
-        });
-        let task = timer
-            .selected_target()
-            .and_then(|target| target.task_id)
-            .and_then(|id| snapshot.state.boards.task(id));
-        ui.label(
-            task.map(|t| t.title.as_str())
-                .unwrap_or("Unassigned focus · choose a task from Boards"),
-        );
-        if task.is_some() && ui.small_button("Continue unassigned").clicked() {
-            commands.push(Command::Unassign);
-        }
-        ui.add_space(8.0);
-        ui.vertical_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(270.0, 240.0), egui::Sense::hover());
-            let center = rect.center();
-            let radius = 103.0;
-            let progress = timer
-                .session()
-                .map(|s| {
-                    s.duration_ms as f32 / (s.duration_ms + timer.remaining_ms()).max(1) as f32
-                })
-                .unwrap_or(0.0);
-            ui.painter().circle_stroke(
-                center,
-                radius,
-                (5.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
-            );
-            if progress > 0.0 {
-                let points: Vec<_> = (0..=80)
-                    .map(|step| {
-                        let angle = -std::f32::consts::FRAC_PI_2
-                            + progress * std::f32::consts::TAU * step as f32 / 80.0;
-                        center + egui::vec2(angle.cos(), angle.sin()) * radius
-                    })
-                    .collect();
-                ui.painter().add(egui::Shape::line(points, (5.0, ACCENT)));
-            }
-            let seconds = timer.remaining_ms().div_ceil(1_000);
-            ui.put(
-                egui::Rect::from_center_size(center, egui::vec2(230.0, 72.0)),
-                egui::Label::new(
-                    RichText::new(format!("{:02}:{:02}", seconds / 60, seconds % 60))
-                        .size(52.0)
-                        .monospace(),
-                ),
-            );
-            ui.put(
-                egui::Rect::from_center_size(
-                    center + egui::vec2(0.0, 46.0),
-                    egui::vec2(180.0, 24.0),
-                ),
-                egui::Label::new(RichText::new(mode_name(timer.mode())).small().weak()),
-            );
-            ui.advance_cursor_after_rect(rect);
-            ui.add_space(12.0);
-            let label = match timer.phase() {
-                Phase::Running => "Pause",
-                Phase::Paused => "Resume",
-                Phase::Completed => match timer.next_mode() {
-                    Mode::Focus => "Start focus",
-                    _ => "Start break",
-                },
-                Phase::Ready => {
-                    if timer.mode() == Mode::Focus {
-                        "Start focus"
-                    } else {
-                        "Start break"
-                    }
-                }
-            };
-            if ui
-                .add_sized(
-                    [180.0, 42.0],
-                    egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(ACCENT),
-                )
-                .clicked()
-            {
-                commands.push(if timer.phase() == Phase::Running {
-                    Command::Pause
-                } else {
-                    Command::Start
-                });
-            }
-            if let Some(reason) = timer.pause_reason() {
-                ui.label(RichText::new(format!("Paused · {reason:?}")).small().weak());
-            }
-            if matches!(timer.phase(), Phase::Running | Phase::Paused) {
-                ui.horizontal(|ui| {
-                    for minutes in [5, 10] { if ui.button(format!("+{minutes} min")).clicked() { commands.push(Command::Extend(minutes)); } }
-                    if ui.button("Finish early").clicked() { commands.push(Command::Finish); }
-                    if ui.button("Discard session").clicked() { self.confirmation = Some(("Discard this session and its unsaved focus time? Previously completed sessions will remain.".into(), Command::Discard)); }
-                });
-            }
-            if timer.phase() == Phase::Completed {
-                ui.label("Session saved. Your next phase is ready.");
-            }
-            ui.add_space(18.0);
-            ui.label(
-                RichText::new(format!(
-                    "Completed focus sessions: {}",
-                    timer.completed_focuses()
-                ))
-                .small()
-                .weak(),
-            );
-        });
     }
 }
 
