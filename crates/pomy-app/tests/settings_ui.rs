@@ -114,3 +114,61 @@ fn an_invalid_rule_keeps_save_and_discard_visible_in_a_small_window() {
     assert!(saved.sound);
     assert!(saved.distraction_rules.is_empty());
 }
+
+#[test]
+fn failed_settings_writes_are_reported_until_retry_succeeds() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let mut engine = Engine::open(&path).unwrap();
+    engine
+        .dispatch(pomy::Command::Preferences(Default::default()), NOW)
+        .unwrap();
+    let fixture = rusqlite::Connection::open(&path).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_settings BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;").unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1120.0, 780.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    // The real engine reports the fixture's storage error through its snapshot.
+                    let _ = state.1.dispatch(command, NOW);
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    harness.get_by_label("Save changes").click();
+    harness.run();
+    assert!(harness.state().1.snapshot().error.is_some());
+    assert!(
+        harness.query_by_label("Changes not saved").is_some(),
+        "A failed write must not be reported as saved"
+    );
+    // Reopening an engine writes its recovery checkpoint, so release the
+    // storage fault before verifying that the failed save left the old value.
+    fixture
+        .execute_batch("DROP TRIGGER refuse_settings;")
+        .unwrap();
+    assert!(
+        Engine::open(&path)
+            .unwrap()
+            .snapshot()
+            .state
+            .preferences
+            .sound
+    );
+    harness.get_by_label("Retry saving").click();
+    harness.run();
+    harness.get_by_label("All changes saved");
+    assert!(
+        !Engine::open(path)
+            .unwrap()
+            .snapshot()
+            .state
+            .preferences
+            .sound
+    );
+}

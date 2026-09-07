@@ -114,13 +114,19 @@ impl UiState {
         }
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new(if dirty {
+                RichText::new(if snapshot.error.is_some() {
+                    "Changes not saved"
+                } else if dirty {
                     "Unsaved changes"
                 } else {
                     "All changes saved"
                 })
                 .size(12.0)
-                .color(colors.muted),
+                .color(if snapshot.error.is_some() {
+                    colors.danger
+                } else {
+                    colors.muted
+                }),
             );
             if ui
                 .add_enabled(dirty, egui::Button::new("Discard changes"))
@@ -131,7 +137,10 @@ impl UiState {
             }
             if ui
                 .add_enabled(
-                    dirty && error.is_none() && (!schedule_changed || stopped),
+                    dirty
+                        && error.is_none()
+                        && snapshot.error.is_none()
+                        && (!schedule_changed || stopped),
                     egui::Button::new(RichText::new("Save changes").color(Color32::WHITE))
                         .fill(BLUE),
                 )
