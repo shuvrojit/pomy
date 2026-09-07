@@ -135,8 +135,13 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   during active or paused sessions. **Desktop status** opens a separate diagnostics
   window, and deleting data still requires confirmation.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
-  and an optional global start/pause shortcut. Closing hides the window only when a
-  tray host is available. Quit pauses and saves active work.
+  and an optional global start/pause shortcut. Closing the window keeps Pomy running
+  in the background by default, including on Wayland and desktops without a tray.
+  Your timer keeps counting. Launch Pomy again with the same data directory, or use
+  the tray menu, to reopen the existing session. **Settings → Quit Pomy**, the tray's
+  **Quit**, or **Ctrl+Q** (**Cmd+Q** on macOS) pauses, saves, and exits.
+  To exit when closing instead, turn off **Keep running when closing the window**
+  in Settings and save the change.
 - **Data:** JSON backup and validated transactional restore, CSV export of a filtered
   view, history deletion, and full reset. Restore creates a separate backup of the
   previous data. Finish or discard the active timer before restore or deletion.
@@ -257,6 +262,17 @@ POMY_UI_SMOKE=1 POMY_SETTINGS_SMOKE=1 POMY_BINARY=target/release-build/release/p
 
 This writes `artifacts/settings-dark.png`, `settings-light.png`, `settings-narrow.png`,
 and `settings-unsaved.png` using a fresh temporary data directory.
+
+To verify closing into the background and reopening from the launcher without a tray:
+
+```sh
+POMY_UI_SMOKE=1 POMY_BACKGROUND_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This starts focus in a disposable database, closes the window, checks that the same
+session keeps counting, reopens it twice without another instance, and exits using
+**Quit Pomy**. It verifies the saved timer is paused and captures
+`artifacts/background-reopened.png` and `background-settings.png`.
 
 ## Packages
 

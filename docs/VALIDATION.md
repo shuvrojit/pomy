@@ -2,6 +2,7 @@
 
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
 Board, analytics, settings, and timer UI validation refreshed on 2026-09-07 on the same host.
+Background operation and explicit Quit validated on 2026-09-08.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -10,7 +11,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 79 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 80 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -18,6 +19,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
+| Background operation in private Sway without a tray | Closing removes the window while the original process and focus session keep running; launching twice reopens a single window; Settings Quit pauses, saves, and exits; minimum-size Settings and reopened timer inspected |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -33,8 +35,9 @@ whole-file executable hash differs from the unmodified DEB binary; code/data sec
 were compared directly after extraction.
 
 Those packages predate the UI refreshes. Rebuild packages or use `make install`
-to include the current interface. The Windows and macOS checks also refer to the initial
-build; the UI refreshes were exercised on Linux.
+to include the current interface and background behavior. Windows application type
+checking was repeated for the background changes; its Clippy check and the macOS
+checks refer to the initial build. Native runtime checks were performed on Linux.
 
 The Windows check uses the installed SQLite pkg-config metadata to avoid needing a
 Windows C linker for `cargo check`/Clippy. It does not produce a Windows executable:
@@ -49,7 +52,7 @@ Tests cover countdown and interruption ordering, recovery, task switches and pau
 break cycles, extensions at expiry, imported counter overflow, privacy redaction,
 unknown observations, focus ratio/coverage, interval filtering, and board invariants.
 Real SQLite fixtures cover reopen, idempotence, write failure rollback/retry, backup
-replacement, malformed input rejection, and deletion. Twenty-seven egui interaction tests cover
+replacement, malformed input rejection, and deletion. GUI interaction tests cover
 the primary user workflows, sidebar collapse and navigation, persistent theme changes,
 board creation in both sidebar sizes at the 760×560 minimum window size, and preservation
 of unsaved settings when changing themes. The four sidebar tests were observed
@@ -95,6 +98,17 @@ sidebar. The existing lock-event test also verifies that the new focus action ca
 resume a locked timer. The native timer fixture verifies persisted selection and
 recorded focus through the engine after keyboard interaction and a clean app exit.
 
+The background change first reproduced two failures: the desktop policy rejected
+background operation without a tray, and a native Wayland close left the window
+visible. Both pass after keeping the runtime and desktop controls alive independently
+of the Linux window. A second launch signals the existing instance using its data
+directory; it does not open another engine or recover/pause the running session.
+The native regression checks the same session advances while no window exists,
+then verifies two close/reopen cycles and a durable paused session after Settings
+Quit. Ctrl+Q also passed a native run. A red/green GUI test verifies Quit is reachable
+at 760×560, produces one explicit exit request, and does not save unrelated settings
+drafts. Existing policy coverage retains the opt-out for closing to exit.
+
 ## Native desktop acceptance
 
 The headless script uses a fresh runtime directory, a private D-Bus session, and an
@@ -107,7 +121,7 @@ The following need interactive checks on each intended release desktop:
 | Scenario | Acceptance |
 |---|---|
 | Lock/sleep/resume | Active focus pauses; sleep is excluded; unlock does not resume automatically |
-| Tray and close | Timer continues when hidden; menu can show/pause/finish/quit; losing the tray host reveals the window |
+| Tray and close | Timer continues in the background; menu can show/pause/finish/quit; launcher reopens Pomy even if the tray host disappears; disabling background operation makes closing pause, save, and exit |
 | Notifications and audio | Exactly one alert per durable completed phase; preferences control each channel independently |
 | Native shortcut conflict | Conflict appears in Settings; another application's binding is not removed |
 | Wayland portal approval | Approve, cancel, change, and revoke the shortcut; actual desktop binding is shown |
