@@ -2,7 +2,7 @@
 
 Local verification on 2026-09-06, Linux x86_64, Rust 1.96.0, glibc 2.44.
 Board, analytics, settings, and timer UI validation refreshed on 2026-09-07 on the same host.
-Background operation and explicit Quit validated on 2026-09-08.
+Background operation, explicit Quit, and tray activation validated on 2026-09-08.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -20,6 +20,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
 | Background operation in private Sway without a tray | Closing removes the window while the original process and focus session keep running; launching twice reopens a single window; Settings Quit pauses, saves, and exits; minimum-size Settings and reopened timer inspected |
+| Tray activation in private Sway with Waybar (debug build) | Native StatusNotifier activation hides/shows repeatedly without pausing focus; tray Show and Settings show the window; Quit from the background saves and exits |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -109,6 +110,15 @@ Quit. Ctrl+Q also passed a native run. A red/green GUI test verifies Quit is rea
 at 760×560, produces one explicit exit request, and does not save unrelated settings
 drafts. Existing policy coverage retains the opt-out for closing to exit.
 
+The tray-toggle regression first failed because activating the icon only showed
+the window. The native check now passes through StatusNotifier activation and
+DBusMenu actions with a private Waybar tray host. It starts focus from the tray,
+verifies the same session advances while hidden, toggles through repeated window
+recreations, checks explicit Show and Settings, and quits with a saved paused session.
+The Windows adapter now handles a single left-button release and keeps the context
+menu on right-click; its application type check passed. Windows and macOS mouse
+events still require native runtime acceptance.
+
 ## Native desktop acceptance
 
 The headless script uses a fresh runtime directory, a private D-Bus session, and an
@@ -121,7 +131,7 @@ The following need interactive checks on each intended release desktop:
 | Scenario | Acceptance |
 |---|---|
 | Lock/sleep/resume | Active focus pauses; sleep is excluded; unlock does not resume automatically |
-| Tray and close | Timer continues in the background; menu can show/pause/finish/quit; launcher reopens Pomy even if the tray host disappears; disabling background operation makes closing pause, save, and exit |
+| Tray and close | Primary activation toggles window visibility without pausing; right-click opens the menu; menu can show/pause/finish/quit; launcher reopens Pomy even if the tray host disappears; disabling background operation makes closing pause, save, and exit |
 | Notifications and audio | Exactly one alert per durable completed phase; preferences control each channel independently |
 | Native shortcut conflict | Conflict appears in Settings; another application's binding is not removed |
 | Wayland portal approval | Approve, cancel, change, and revoke the shortcut; actual desktop binding is shown |

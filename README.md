@@ -135,7 +135,10 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   during active or paused sessions. **Desktop status** opens a separate diagnostics
   window, and deleting data still requires confirmation.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
-  and an optional global start/pause shortcut. Closing the window keeps Pomy running
+  and an optional global start/pause shortcut. Click the tray icon to toggle the
+  window between visible and background; the timer keeps running. Right-click opens
+  the tray menu, where **Show Pomy** and **Settings** always show the window.
+  Closing the window keeps Pomy running
   in the background by default, including on Wayland and desktops without a tray.
   Your timer keeps counting. Launch Pomy again with the same data directory, or use
   the tray menu, to reopen the existing session. **Settings → Quit Pomy**, the tray's
@@ -273,6 +276,17 @@ This starts focus in a disposable database, closes the window, checks that the s
 session keeps counting, reopens it twice without another instance, and exits using
 **Quit Pomy**. It verifies the saved timer is paused and captures
 `artifacts/background-reopened.png` and `background-settings.png`.
+
+To verify tray activation and menu actions, also install Waybar, `gdbus`, and Python's
+GObject bindings (`gi`), then run:
+
+```sh
+POMY_UI_SMOKE=1 POMY_TRAY_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This runs a private tray host and uses the native tray protocol to hide/show Pomy
+repeatedly, check that focus keeps counting, open Settings, and quit from the background.
+It uses disposable records and writes `artifacts/tray-settings.png`.
 
 ## Packages
 
