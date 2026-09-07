@@ -51,7 +51,14 @@ impl UiState {
         egui::ScrollArea::vertical().id_salt("settings_content")
             .max_width(width).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_width(width);
-                ui.label(RichText::new("Settings").size(28.0).strong());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Settings").size(28.0).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Quit Pomy").on_hover_text("Pause, save, and exit Pomy").clicked() {
+                            self.quit_requested = true;
+                        }
+                    });
+                });
                 ui.add_space(14.0);
                 section(ui, "General", colors, |ui| {
                     ui.horizontal(|ui| {
@@ -71,7 +78,7 @@ impl UiState {
                     ui.add_space(6.0);
                     toggle(ui, &mut prefs.notifications, "Show session notifications", "", colors);
                     toggle(ui, &mut prefs.sound, "Play a completion sound", "", colors);
-                    toggle(ui, &mut prefs.close_to_tray, "Keep running in the tray when closing the window", "", colors);
+                    toggle(ui, &mut prefs.close_to_tray, "Keep running when closing the window", "Reopen Pomy from its launcher or tray. Use Quit Pomy to exit.", colors);
                     toggle(ui, &mut prefs.launch_at_login, "Launch at login", "", colors);
                     let mut shortcut = prefs.global_shortcut.is_some();
                     toggle(ui, &mut shortcut, "Enable a global start / pause shortcut", "", colors);

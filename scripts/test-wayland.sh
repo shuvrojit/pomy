@@ -104,8 +104,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
             swaymsg output HEADLESS-1 mode 760x560 > /dev/null
             sleep 1
             grim artifacts/settings-narrow.png
-            # From Light in the sidebar, tab through appearance and notifications to sound.
-            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k space -s 1000
+            # From Light, tab past Dark, collapse, Quit, appearance, and notifications to sound.
+            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k space -s 1000
             grim artifacts/settings-unsaved.png
         elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
             cp artifacts/history.png artifacts/analytics-dark.png

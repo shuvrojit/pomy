@@ -22,6 +22,7 @@ pub enum Page {
 pub struct UiState {
     pub page: Page,
     pub desktop_status: Vec<(String, String)>,
+    quit_requested: bool,
     navigation_collapsed: bool,
     timer_task_search: String,
     timer_picker_open: bool,
@@ -48,6 +49,11 @@ pub struct UiState {
 }
 
 impl UiState {
+    /// Consume an explicit exit request for the desktop host to pause and save.
+    pub fn take_quit_request(&mut self) -> bool {
+        std::mem::take(&mut self.quit_requested)
+    }
+
     pub fn open_settings(&mut self) {
         self.page = Page::Settings;
         self.preferences = None;

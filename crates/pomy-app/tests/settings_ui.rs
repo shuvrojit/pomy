@@ -12,6 +12,42 @@ const NOW: Stamp = Stamp {
 };
 
 #[test]
+fn settings_offer_an_explicit_quit_without_saving_unrelated_drafts() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, NOW).unwrap();
+                }
+            },
+            (
+                UiState::default(),
+                Engine::open(directory.path().join("pomy.db")).unwrap(),
+            ),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    assert!(!harness.state_mut().0.take_quit_request());
+    harness.get_by_label("Play a completion sound").click();
+    harness.run();
+    let quit = harness.get_by_label("Quit Pomy");
+    assert!(quit.rect().max.x <= 760.0 && quit.rect().max.y <= 560.0);
+    quit.click();
+    harness.run();
+    assert!(harness.state_mut().0.take_quit_request());
+    assert!(
+        !harness.state_mut().0.take_quit_request(),
+        "Quit should be delivered once"
+    );
+    assert!(
+        harness.state().1.snapshot().state.preferences.sound,
+        "Quit must not silently save settings drafts"
+    );
+}
+
+#[test]
 fn visible_settings_save_preferences_and_timer_changes_together() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");

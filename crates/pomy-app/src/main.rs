@@ -295,5 +295,9 @@ impl DesktopApp {
                 self.error = Some(error);
             }
         }
+        if self.view.take_quit_request() {
+            self.request_quit();
+            ui.ctx().request_repaint();
+        }
     }
 }
