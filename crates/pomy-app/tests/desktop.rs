@@ -37,7 +37,7 @@ fn tray_countdown_advances_with_the_timer_and_stops_while_paused() {
 }
 
 #[test]
-fn tray_marks_completion_until_the_next_session_begins() {
+fn tray_shows_the_pomy_icon_when_ready_or_finished() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let stamp = |ms| Stamp {
@@ -46,13 +46,11 @@ fn tray_marks_completion_until_the_next_session_begins() {
     };
     let icon = |engine: &Engine| pomy::tray_icon_rgba(&engine.snapshot().state.timer, 32);
     let ready = icon(&engine);
+    assert_eq!(ready, pomy::icon_rgba(32));
     engine.dispatch(Command::Start, stamp(0)).unwrap();
     engine.dispatch(Command::Finish, stamp(1000)).unwrap();
     let complete = icon(&engine);
-    assert_ne!(
-        ready, complete,
-        "Finishing must leave a visible completion mark"
-    );
+    assert!(ready == complete, "Finishing must restore the Pomy icon");
     engine.tick(stamp(4000), None).unwrap();
     assert_eq!(complete, icon(&engine));
     engine
@@ -61,6 +59,73 @@ fn tray_marks_completion_until_the_next_session_begins() {
     assert_eq!(ready, icon(&engine), "A ready timer restores the app clock");
     engine.dispatch(Command::Start, stamp(4000)).unwrap();
     assert_ne!(complete, icon(&engine));
+}
+
+#[test]
+fn tray_progress_is_a_filled_pie_without_numbers_or_symbols() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut initial = None;
+    for minutes in [5, 10] {
+        let mut engine = Engine::open(directory.path().join(format!("{minutes}.db"))).unwrap();
+        let stamp = |ms| Stamp {
+            monotonic_ms: ms,
+            unix_ms: ms as i64,
+        };
+        engine
+            .dispatch(
+                Command::ConfigureTimer(pomy_core::TimerSettings {
+                    focus_minutes: minutes,
+                    ..Default::default()
+                }),
+                stamp(0),
+            )
+            .unwrap();
+        engine.dispatch(Command::Start, stamp(0)).unwrap();
+        let full = pomy::tray_icon_rgba(&engine.snapshot().state.timer, 32);
+        if let Some(initial) = &initial {
+            assert!(
+                initial == &full,
+                "Equal progress must look identical regardless of minutes remaining"
+            );
+        }
+        initial = Some(full);
+        let halfway = u64::from(minutes) * 30_000;
+        for ms in (5000..=halfway).step_by(5000) {
+            engine.tick(stamp(ms), None).unwrap();
+        }
+        for phase in [Phase::Running, Phase::Paused] {
+            if phase == Phase::Paused {
+                engine.dispatch(Command::Pause, stamp(halfway)).unwrap();
+            }
+            for size in [16_usize, 24, 32] {
+                let rgba = pomy::tray_icon_rgba(&engine.snapshot().state.timer, size as u32);
+                let pixel = |x, y| &rgba[(y * size + x) * 4..(y * size + x + 1) * 4];
+                let elapsed = pixel(size / 4, size / 4);
+                let remaining = pixel(3 * size / 4, size / 4);
+                assert_ne!(
+                    elapsed, remaining,
+                    "Half time must show two distinct semicircles"
+                );
+                assert_eq!(elapsed[3], 255);
+                assert_eq!(remaining[3], 255);
+                assert_eq!(pixel(0, 0)[3], 0, "Outside the pie stays transparent");
+                // At half time the entire inner square is filled by the two
+                // semicircles, with no hole, text, or pause mark in either half.
+                for y in size / 4..3 * size / 4 {
+                    for x in size / 4..size / 2 - 1 {
+                        assert_eq!(pixel(x, y), elapsed, "Elapsed sector must be a solid fill");
+                    }
+                    for x in size / 2 + 1..3 * size / 4 {
+                        assert_eq!(
+                            pixel(x, y),
+                            remaining,
+                            "Remaining sector must be a solid fill"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -130,12 +195,12 @@ fn tray_follows_extensions_expiry_and_automatic_breaks() {
     let seconds = icon(&engine);
     assert!(
         seconds != one_minute,
-        "The final minute must count down in seconds"
+        "Elapsed time must reduce the colored portion of the pie"
     );
     engine.dispatch(Command::Extend(5), stamp(1000)).unwrap();
     assert!(
         seconds != icon(&engine),
-        "Extending must update the number and progress"
+        "Extending must update the session progress"
     );
     engine.dispatch(Command::Discard, stamp(1000)).unwrap();
     engine.dispatch(Command::Start, stamp(1000)).unwrap();

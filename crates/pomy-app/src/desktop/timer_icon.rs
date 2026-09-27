@@ -1,35 +1,17 @@
 use pomy_core::{Mode, Phase, Timer};
 use std::f32::consts::TAU;
 
-/// Countdown badge for native trays. Minutes round up; the last minute uses seconds.
-/// The rim shows remaining session time and a second hand moves only while running.
-/// Rendering depends on the timer, never on a separate animation clock.
+/// A filled progress pie for active sessions, or the Pomy icon when idle.
+/// Color shows remaining time; the muted slice shows elapsed time.
+/// Rendering depends only on session progress and state, never an animation clock.
 pub fn tray_icon_rgba(timer: &Timer, size: u32) -> Vec<u8> {
-    if timer.phase() == Phase::Completed {
-        return raster(size, |x, y| {
-            let radius = (x - 16.0).hypot(y - 16.0);
-            if radius > 15.5 {
-                [0, 0, 0, 0]
-            } else if radius >= 13.0 {
-                [61, 206, 153, 255]
-            } else if ((8.0..15.0).contains(&x) && (y - x - 7.0).abs() < 1.8)
-                || ((13.0..24.0).contains(&x) && (y + x - 35.0).abs() < 1.8)
-            {
-                [255, 255, 255, 255]
-            } else {
-                [29, 39, 56, 255]
-            }
-        });
-    }
     if !matches!(timer.phase(), Phase::Running | Phase::Paused) {
         return super::icon_rgba(size);
     }
-    let seconds = timer.remaining_ms().div_ceil(1000);
     let elapsed = timer.session().map_or(0, |session| session.duration_ms);
     let total = timer.remaining_ms().saturating_add(elapsed).max(1);
-    let remaining = timer.remaining_ms() as f32 / total as f32;
-    let paused = timer.phase() == Phase::Paused;
-    let accent = if paused {
+    let sweep = timer.remaining_ms() as f32 / total as f32 * TAU;
+    let accent = if timer.phase() == Phase::Paused {
         [246, 188, 83]
     } else {
         match timer.mode() {
@@ -38,21 +20,6 @@ pub fn tray_icon_rgba(timer: &Timer, size: u32) -> Vec<u8> {
             Mode::LongBreak => [174, 140, 255],
         }
     };
-    let (count, unit) = if seconds < 60 {
-        (seconds, [0, 3, 6, 3, 6]) // s
-    } else {
-        (seconds.div_ceil(60), [0, 0, 7, 7, 5]) // m
-    };
-    let digits: Vec<_> = count
-        .to_string()
-        .bytes()
-        .map(|byte| DIGITS[(byte - b'0') as usize])
-        .collect();
-    let scale = (20.0 / (digits.len() * 4 - 1) as f32).min(2.0);
-    let text_left = 16.0 - (digits.len() * 4 - 1) as f32 * scale / 2.0;
-    let hand = (60 - seconds % 60) as f32 / 60.0 * TAU;
-    let hand_x = 16.0 + hand.sin() * 14.0;
-    let hand_y = 16.0 - hand.cos() * 14.0;
     raster(size, |x, y| {
         let dx = x - 16.0;
         let dy = y - 16.0;
@@ -60,50 +27,27 @@ pub fn tray_icon_rgba(timer: &Timer, size: u32) -> Vec<u8> {
         if radius > 15.5 {
             return [0, 0, 0, 0];
         }
-        let white = [255, 255, 255, 255];
-        if !paused && (x - hand_x).hypot(y - hand_y) < 1.3 {
-            return white;
+        let angle = dx.atan2(-dy).rem_euclid(TAU);
+        // Cover a subpixel's angular span, including across twelve o'clock.
+        // Fractional edge coverage keeps long sessions moving smoothly even
+        // when a second of progress is smaller than one native tray pixel.
+        let half_span = 8.0 / size as f32 / radius;
+        let covered: f32 = [-TAU, 0.0, TAU]
+            .into_iter()
+            .map(|offset| {
+                ((angle + half_span).min(sweep + offset) - (angle - half_span).max(offset)).max(0.0)
+            })
+            .sum();
+        let remaining = (covered / (2.0 * half_span)).clamp(0.0, 1.0);
+        let muted = [67, 76, 92];
+        let mut pixel = [0, 0, 0, 255];
+        for channel in 0..3 {
+            pixel[channel] = (muted[channel] as f32
+                + (accent[channel] as f32 - muted[channel] as f32) * remaining)
+                .round() as u8;
         }
-        if radius >= 13.0 {
-            let angle = dx.atan2(-dy).rem_euclid(TAU) / TAU;
-            return if angle <= remaining {
-                [accent[0], accent[1], accent[2], 255]
-            } else {
-                [67, 76, 92, 255]
-            };
-        }
-        let mark = if paused {
-            (10.0..22.0).contains(&y) && ((10.0..14.0).contains(&x) || (18.0..22.0).contains(&x))
-        } else {
-            digits.iter().enumerate().any(|(index, glyph)| {
-                glyph_at(
-                    *glyph,
-                    (x - text_left) / scale - index as f32 * 4.0,
-                    (y - 8.0) / scale,
-                )
-            }) || glyph_at(unit, x - 14.5, y - 21.0)
-        };
-        if mark { white } else { [29, 39, 56, 255] }
+        pixel
     })
-}
-
-const DIGITS: [[u8; 5]; 10] = [
-    [7, 5, 5, 5, 7],
-    [2, 6, 2, 2, 7],
-    [7, 1, 7, 4, 7],
-    [7, 1, 7, 1, 7],
-    [5, 5, 7, 1, 1],
-    [7, 4, 7, 1, 7],
-    [7, 4, 7, 5, 7],
-    [7, 1, 1, 1, 1],
-    [7, 5, 7, 5, 7],
-    [7, 5, 7, 1, 7],
-];
-
-fn glyph_at(glyph: [u8; 5], x: f32, y: f32) -> bool {
-    (0.0..3.0).contains(&x)
-        && (0.0..5.0).contains(&y)
-        && glyph[y as usize] & (1 << (2 - x as u8)) != 0
 }
 
 // Supersampling keeps the circular edge legible at native 16–32 px tray sizes.

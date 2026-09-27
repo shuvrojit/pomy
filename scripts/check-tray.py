@@ -105,6 +105,17 @@ def save_icon(pixmaps, filename):
     Image.frombytes("RGBA", (width, height), rgba).save(filename)
 
 
+def assert_opaque_center(pixmaps, label):
+    width, height, argb = max(pixmaps, key=lambda pixmap: pixmap[0] * pixmap[1])
+    center_x, center_y = width / 2, height / 2
+    radius = min(width, height) * 7 / 32
+    for y in range(height):
+        for x in range(width):
+            if (x + 0.5 - center_x) ** 2 + (y + 0.5 - center_y) ** 2 <= radius ** 2:
+                alpha = argb[(y * width + x) * 4]
+                assert alpha == 255, f"{label} tray icon should fill its center like a pie chart"
+
+
 def menu(label):
     _, layout = call(destination, menu_path, "com.canonical.dbusmenu", "GetLayout",
                      GLib.Variant("(iias)", (0, -1, [])))
@@ -114,6 +125,9 @@ def menu(label):
          GLib.Variant("(isvu)", (matches[0][0], "clicked", GLib.Variant("i", 0), 0)))
 
 
+ready = wait_phase("Ready")
+icon_ready = icon_pixmap()
+save_icon(icon_ready, "artifacts/tray-ready.png")
 menu("Start / resume")
 time.sleep(1)
 before = probe()
@@ -130,6 +144,7 @@ while time.monotonic() < icon_deadline:
     if icon_after != icon_before:
         break
 assert icon_after != icon_before, "Running tray icon should update while Pomy is hidden"
+assert_opaque_center(icon_after, "Running")
 save_icon(icon_after, "artifacts/tray-running-after.png")
 subprocess.run(["grim", "artifacts/tray-running.png"], check=True)
 if time.monotonic() < icon_deadline:
@@ -211,6 +226,7 @@ assert paused["phase"] == "Paused", "Tray Pause should pause focus"
 assert paused["session"] == before["session"], "Pausing must preserve the session"
 icon_paused = icon_pixmap()
 assert icon_paused != icon_after, "Paused tray icon should differ from the running icon"
+assert_opaque_center(icon_paused, "Paused")
 save_icon(icon_paused, "artifacts/tray-paused.png")
 subprocess.run(["grim", "artifacts/tray-paused-screen.png"], check=True)
 time.sleep(1.2)
@@ -230,6 +246,7 @@ for _ in range(30):
     if icon_resumed != icon_resume_start:
         break
 assert icon_resumed != icon_resume_start, "Resumed tray icon should show advancing progress"
+assert_opaque_center(icon_resumed, "Resumed")
 save_icon(icon_resumed, "artifacts/tray-resumed-progress.png")
 menu("Finish / skip")
 finished = wait_phase("Completed")
@@ -237,6 +254,7 @@ assert finished["phase"] == "Completed", "Tray Finish / skip should complete foc
 assert finished["session"] is None, "Finishing should close the completed session"
 icon_finished = icon_pixmap()
 assert icon_finished != icon_paused, "Completed tray icon should differ from the paused icon"
+assert icon_finished == icon_ready, "Completed tray icon should return to the Ready icon"
 save_icon(icon_finished, "artifacts/tray-completed.png")
 subprocess.run(["grim", "artifacts/tray-completed-screen.png"], check=True)
 time.sleep(1.2)
@@ -244,7 +262,9 @@ assert icon_pixmap() == icon_finished, "Completed tray icon should remain stable
 menu("Start / resume")
 next_session = wait_phase("Running")
 assert next_session["session"] and next_session["session"] != before["session"]
-save_icon(icon_pixmap(), "artifacts/tray-short-break.png")
+icon_short_break = icon_pixmap()
+assert_opaque_center(icon_short_break, "Short break")
+save_icon(icon_short_break, "artifacts/tray-short-break.png")
 menu("Quit")
 for _ in range(50):
     try:

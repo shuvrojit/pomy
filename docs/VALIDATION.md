@@ -13,7 +13,7 @@ Separate quick-note storage, autosave, and tray access validated on 2026-09-27.
 Board creation layout, name validation, and save recovery validated on 2026-09-27.
 Note and daily-log clipboard controls validated on 2026-09-27.
 Board and column option menus and naming dialogs validated on 2026-09-27.
-Tray countdown rendering and timer-state transitions validated on 2026-09-28.
+Tray progress-pie rendering and timer-state transitions validated on 2026-09-28.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -22,7 +22,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 145 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 146 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -40,7 +40,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
 | Background operation in private Sway without a tray | Closing removes the window while the original process and focus session keep running; launching twice reopens a single window; Settings Quit pauses, saves, and exits; minimum-size Settings and reopened timer inspected |
 | Tray activation in private Sway with Waybar (debug and release builds) | Native StatusNotifier activation hides/shows repeatedly without pausing focus; clicking after a normal close reopens the window; tray Show and Settings show the window; Quit from the background saves and exits |
-| Tray countdown in private Sway with Waybar (release build) | Native IconPixmap advances while hidden, freezes when paused, advances again after resume, and shows a stable completion mark; starting the next break and quitting from the background preserves a paused session |
+| Tray progress pie in private Sway with Waybar (release build) | Native IconPixmap advances while hidden, freezes when paused, advances again after resume, and returns to the Pomy icon on completion; starting the next break and quitting from the background preserves a paused session |
 | Windows complete application Clippy/type check | Passed using `x86_64-pc-windows-gnu` |
 | Apple Silicon macOS platform Clippy/type check | Passed using `aarch64-apple-darwin` |
 | Intel macOS platform type check | Passed using `x86_64-apple-darwin` |
@@ -227,22 +227,29 @@ Quit. Ctrl+Q also passed a native run. A red/green GUI test verifies Quit is rea
 at 760×560, produces one explicit exit request, and does not save unrelated settings
 drafts. Existing policy coverage retains the opt-out for closing to exit.
 
-Four tray-rendering checks use the public renderer with a real Engine, fake stamps,
+Five tray-rendering checks use the public renderer with a real Engine, fake stamps,
 and temporary SQLite. They cover second-by-second countdown changes, pause/resume,
 early and natural completion, distinct focus/break colors at equal remaining time,
-extensions, discard, and automatic break transitions. Missing animation, completion
-marking, and mode colors were observed failing before implementation. Tray updates
-use the existing timer heartbeat while visible or hidden; there is no independent
-animation clock. Ready, paused, and completed icons stay still. The static window
+extensions, discard, and automatic break transitions. Missing animation and mode
+colors were observed failing before implementation. The filled-pie update first
+failed because completion showed a check mark and the active icon had a dark
+center with digits. Ready and completed timers now share the Pomy icon. Active
+icons show solid remaining/elapsed sectors without text, pause bars, or a hole.
+Tests check the half-pie geometry at 16, 24, and 32 pixels in running and paused
+states, and equal progress with different durations produces identical icons.
+Tray updates use the existing timer heartbeat while visible or hidden; there is
+no independent animation clock. Ready, paused, and completed icons stay still. The static window
 icon remains independent of the tray countdown.
 
 The native animation regression first failed against the static icon while the
 window was hidden. The release build passes the expanded private Sway/Waybar check
 in about 50 seconds: D-Bus pixmaps change during focus, stay fixed after Pause,
-change again after Resume, and remain on the completion mark after Finish. Phase
+change again after Resume, and return to the Pomy icon after Finish. Phase
 checks wait for both persisted timer state and the published tooltip before
-reading icons. The test then starts a new break and verifies that Quit saves it
-paused. Existing show/hide and quick-note checks still pass. Exported tray pixmaps
+reading icons. Ready and completed pixmaps must match, and running, paused,
+resumed, and break pie interiors must be fully opaque. The test then starts a new
+break and verifies that Quit saves it paused. Existing show/hide and quick-note
+checks still pass. Exported tray pixmaps
 and native captures of running, paused, resumed, and completed states are in
 `artifacts/tray-{running,paused,resumed,completed}*.png`; the native running, paused,
 and completed appearances were inspected. The installed binary's SHA-256 matches
