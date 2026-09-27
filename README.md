@@ -107,7 +107,12 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   or paused break, **Finish break & focus** saves the break and starts focus.
   Switching tasks during focus preserves each task's recorded time.
 - **Boards:** switch between projects using the board tabs. **Create a board** opens
-  a focused dialog; Enter creates it and Escape cancels. Each column has **Add task**
+  a focused name field and previews the starting Todo, In Progress, and Done columns.
+  Enter or **Create board** saves and selects the new board; blank names show an
+  inline explanation. **Cancel**, **×**, and **Escape** discard an unsubmitted draft;
+  clicking outside keeps it open. Failed writes keep the name and offer **Retry board
+  save**; closing that error view leaves the pending board available for retry.
+  Each column has **Add task**
   for adding work directly to that stage, with Enter for quick entry and Escape to
   cancel. Columns share the available width and scroll horizontally in narrow windows.
   Edit Markdown task descriptions and minute estimates,
@@ -286,6 +291,16 @@ POMY_UI_SMOKE=1 POMY_BOARD_SMOKE=1 POMY_BINARY=target/release-build/release/pomy
 This uses disposable sample projects and writes `artifacts/boards.png`,
 `boards-light.png`, and `boards-narrow.png`. The fixture example refuses to overwrite
 an existing database.
+
+To inspect the board creation dialog in both themes and at 760×560:
+
+```sh
+POMY_UI_SMOKE=1 POMY_BOARD_COMPOSER_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This captures `artifacts/board-composer-dark.png`, `board-composer-light.png`, and
+`board-composer-narrow.png`, creates a board with the keyboard, and verifies its
+three default columns after exiting. Existing fixture boards and tasks stay intact.
 
 To check actual pointer dragging between columns and reordering within a column:
 

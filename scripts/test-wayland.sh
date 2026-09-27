@@ -43,6 +43,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=90; fi
     if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
+    if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
@@ -52,6 +53,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
+    if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
@@ -71,7 +75,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example auto_backup_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
-    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
     "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds "$pomy_smoke_seconds" > "$pomy_run/app.log" 2>&1 &
@@ -89,7 +93,29 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     sleep 1
     mkdir -p artifacts
     grim artifacts/timer.png
-    if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
+    if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
+        # The first two sidebar entries are Timer and Boards. Normalize the
+        # theme, then open the composer from its visible toolbar action.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 164 858 164 858 artifacts/board-composer-dark-click.png
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1175 42 1175 42 artifacts/board-composer-open.png
+        sleep 1
+        grim artifacts/board-composer-dark.png
+        # Dismiss the empty draft before changing theme so the modal backdrop
+        # does not intercept the sidebar click, then reopen in Light mode.
+        wtype -s 500 -k Escape -s 750
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/board-composer-light-click.png
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1175 42 1175 42 artifacts/board-composer-light-open.png
+        sleep 1
+        grim artifacts/board-composer-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/board-composer-narrow.png
+        # The name field receives focus on open; Enter creates the board.
+        wtype -s 500 'Native board' -s 500 -k Return -s 1000 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         # Open Boards from the keyboard, then use the private pointer for the
         # first card's Edit action. The modal owns focus after this click.
         wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
@@ -326,6 +352,9 @@ while True:
     fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-editor
+    fi
+    if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-composer
     fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify

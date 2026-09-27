@@ -10,6 +10,7 @@ on 2026-09-27 on the same host.
 Interval automatic backup scheduling and Settings controls validated on 2026-09-27.
 Logger calendar navigation, date selection, and compact layout validated on 2026-09-27.
 Separate quick-note storage, autosave, and tray access validated on 2026-09-27.
+Board creation layout, name validation, and save recovery validated on 2026-09-27.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -18,11 +19,12 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 128 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 132 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
+| Board creation dialog in private Sway (debug build) | Dark/light and 760×560 layouts inspected; initial focus and Enter create one board with Todo, In Progress, and Done; existing fixture boards and tasks remain intact |
 | Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
 | Task editor in private Sway (debug build) | Dark/light editors, rendered Markdown preview, and 760×560 layout inspected; initial title focus, keyboard editing and save, and durable title/description/estimate verified with disposable data |
 | Daily logger in private Sway (debug build) | Today edited and persisted after Quit; previous-day Markdown and task mention preserved; dark/light previews and populated 760×560 editor inspected |
@@ -124,6 +126,17 @@ and vertical card stacking with three lanes fitting the desktop window. The layo
 regression was caught in a populated native preview, reproduced in the GUI test, and
 fixed before the final visual checks. The native fixture includes long task titles and
 captures dark, light, and 760×560 layouts without opening existing records.
+
+The board creation dialog adds four GUI checks through `UiState` and a real Engine
+with temporary SQLite. They cover draft retention on outside clicks and explicit
+discard; blank-name feedback, focus, and reachable controls in both themes;
+preserving the name after a failed write and retrying exactly once; and delayed
+creation blocked by another storage failure. The last check includes an existing
+same-named board and verifies recovery through the global retry action after closing
+the dialog. Missing close/validation controls, premature dismissal on failed saves,
+and a stranded creation request were observed failing before their fixes passed.
+Native captures are in `artifacts/board-composer-{dark,light,narrow}.png`; the fixture
+reopens the engine after Quit to verify the new board and its three default columns.
 
 The drag refresh adds four GUI checks using pointer events and real temporary SQLite:
 dragging from the card body into an empty lane saves only on release; dropping below

@@ -67,6 +67,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Native task editor fields persisted");
         return Ok(());
     }
+    if std::env::args().nth(2).as_deref() == Some("--verify-composer") {
+        if !database.is_file() {
+            return Err("The preview database does not exist".into());
+        }
+        let state = Engine::open(database)?.snapshot().state;
+        let named: Vec<_> = state
+            .boards
+            .boards
+            .iter()
+            .filter(|board| board.name == "Native board")
+            .collect();
+        if named.len() != 1
+            || named[0]
+                .columns
+                .iter()
+                .map(|column| column.name.as_str())
+                .collect::<Vec<_>>()
+                != ["Todo", "In Progress", "Done"]
+            || [ColumnRole::Todo, ColumnRole::InProgress, ColumnRole::Done]
+                .iter()
+                .any(|role| state.boards.role_column(named[0].id, *role).is_none())
+        {
+            return Err(format!(
+                "Expected one Native board with three default columns, found {}",
+                named.len()
+            )
+            .into());
+        }
+        if state.boards.boards.len() != 3 {
+            return Err("Creating the board changed the fixture board count".into());
+        }
+        for name in ["Personal", "Website launch"] {
+            if state
+                .boards
+                .boards
+                .iter()
+                .filter(|board| board.name == name)
+                .count()
+                != 1
+            {
+                return Err(format!("Fixture board {name:?} was lost").into());
+            }
+        }
+        let original_tasks = [
+            "Sketch the onboarding flow",
+            "Review keyboard and screen-reader accessibility across the new pages",
+            "Write the release checklist",
+            "Design the landing page",
+            "Draft the project brief",
+            "Define the project goals",
+        ];
+        if state.boards.tasks.len() != original_tasks.len()
+            || original_tasks
+                .iter()
+                .any(|title| !state.boards.tasks.values().any(|task| task.title == *title))
+        {
+            return Err("Creating a board changed the fixture tasks".into());
+        }
+        println!(
+            "Native board composer created one board with its default columns and preserved the fixture data"
+        );
+        return Ok(());
+    }
     if database.exists() {
         return Err("Refusing to overwrite an existing database".into());
     }
