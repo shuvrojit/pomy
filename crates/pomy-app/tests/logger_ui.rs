@@ -42,6 +42,105 @@ fn choose_date(harness: &mut Harness<'_, (UiState, Engine)>, date: &str) {
 }
 
 #[test]
+fn copy_log_sends_the_selected_days_full_markdown_to_the_clipboard_in_write_and_preview() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let markdown = "# আজকের কাজ\n\n  Keep **formatting** and [@Task](pomy://task/00000000-0000-0000-0000-000000000001).\n";
+    engine
+        .dispatch(
+            pomy::Command::SaveDailyLog {
+                date: "2026-09-01".into(),
+                markdown: markdown.into(),
+                edit_id: None,
+            },
+            NOW,
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            pomy::Command::SaveDailyLog {
+                date: "2026-09-02".into(),
+                markdown: "A different day".into(),
+                edit_id: None,
+            },
+            NOW,
+        )
+        .unwrap();
+    let copied = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let output = copied.clone();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            move |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    let _ = state.1.dispatch(command, NOW);
+                }
+                ui.output(|out| {
+                    for command in &out.commands {
+                        if let egui::OutputCommand::CopyText(text) = command {
+                            output.borrow_mut().push(text.clone());
+                        }
+                    }
+                });
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("Logger").click();
+    harness.run();
+    choose_date(&mut harness, "2026-09-03");
+    assert!(
+        harness
+            .get_by_label("Copy log")
+            .accesskit_node()
+            .is_disabled()
+    );
+    choose_date(&mut harness, "2026-09-01");
+    for (theme, mode) in [("Light theme", "Write"), ("Dark theme", "Preview")] {
+        harness.get_by_label(theme).click();
+        harness.run();
+        harness.get_by_label(mode).click();
+        harness.run();
+        let rect = harness.get_by_label("Copy log").rect();
+        assert!(
+            rect.min.x >= 0.0 && rect.max.x <= 760.0 && rect.min.y >= 0.0 && rect.max.y <= 560.0,
+            "Copy must fit the minimum window: {rect:?}"
+        );
+        harness.get_by_label("Copy log").click();
+        harness.run();
+        assert_eq!(
+            copied.borrow_mut().drain(..).collect::<Vec<_>>(),
+            [markdown]
+        );
+    }
+    harness.get_by_label("Next day").click();
+    harness.run();
+    harness.get_by_label("Copy log").click();
+    harness.run();
+    assert_eq!(*copied.borrow(), ["A different day"]);
+    assert_eq!(
+        harness.state().1.snapshot().state.daily_logs["2026-09-01"],
+        markdown
+    );
+    let fixture = rusqlite::Connection::open(directory.path().join("pomy.db")).unwrap();
+    fixture.execute_batch("CREATE TRIGGER refuse_log BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;").unwrap();
+    harness.get_by_label("Write").click();
+    harness.run();
+    harness.get_by_label("Daily log").focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.event(egui::Event::Text("First unsaved version".into()));
+    harness.run();
+    assert!(harness.state().1.snapshot().error.is_some());
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.event(egui::Event::Text("Latest **unsaved** draft\n".into()));
+    harness.run();
+    copied.borrow_mut().clear();
+    harness.get_by_label("Copy log").click();
+    harness.run();
+    assert_eq!(*copied.borrow(), ["Latest **unsaved** draft\n"]);
+}
+
+#[test]
 fn daily_markdown_saves_automatically_and_dates_keep_separate_entries_after_reopening() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");

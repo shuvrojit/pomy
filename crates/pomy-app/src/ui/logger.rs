@@ -1,4 +1,5 @@
 use super::boards::{BLUE, BoardColors};
+use super::copy_button;
 use crate::{Command, Snapshot};
 use chrono::{Datelike, Local, NaiveDate};
 use eframe::egui::{self, RichText};
@@ -167,11 +168,12 @@ impl LogView {
             .corner_radius(12).inner_margin(18).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new(self.date.format("%A, %B %-d, %Y").to_string()).size(18.0).strong());
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.preview, false, "Write");
                     ui.selectable_value(&mut self.preview, true, "Preview");
                     ui.label(RichText::new("Markdown supported").size(12.0).color(colors.muted));
                     mention_requested = ui.add_enabled(!self.preview, egui::Button::new("Mention task")).clicked();
+                    ui.push_id(self.date, |ui| copy_button(ui, "Copy log", &text));
                 });
                 ui.separator();
                 let height = (ui.available_height() - 75.0).max(120.0);

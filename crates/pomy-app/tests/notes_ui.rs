@@ -1,5 +1,8 @@
 use eframe::egui;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
@@ -99,6 +102,62 @@ fn tray_composer_reopens_the_same_draft_and_closing_does_not_discard_it() {
 }
 
 #[test]
+fn quick_note_copy_uses_the_full_current_draft() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = app(&directory.path().join("pomy.db"));
+    harness.state_mut().0.open_quick_note();
+    harness.run();
+    assert!(
+        harness
+            .get_by_label("Copy note")
+            .accesskit_node()
+            .is_disabled()
+    );
+    let note = "# Draft 📝\n\n**Full** markdown body\n\nLast line.";
+    harness.event(egui::Event::Text(note.into()));
+    harness.run();
+
+    harness.get_by_label("Copy note").click();
+    harness.step();
+
+    assert!(
+        harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text == note))
+    );
+}
+
+#[test]
+fn note_cards_copy_the_full_markdown_instead_of_the_excerpt() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = app(&directory.path().join("pomy.db"));
+    let note = "# Card title\n\n".to_owned() + &"long body 📝 ".repeat(30);
+    harness.state_mut().0.open_quick_note();
+    harness.run();
+    harness.event(egui::Event::Text(note.clone()));
+    harness.run();
+    harness.get_by_label("Done").click();
+    harness.run();
+    harness.get_by_label("Notes").click();
+    harness.run();
+
+    harness.get_by_label("Copy note: Card title").click();
+    harness.step();
+
+    assert!(
+        harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text == &note))
+    );
+}
+
+#[test]
 fn a_note_save_failure_keeps_the_latest_text_until_retry_and_reopening() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");
@@ -112,6 +171,11 @@ fn a_note_save_failure_keeps_the_latest_text_until_retry_and_reopening() {
     harness.get_by_label("Note not saved");
     harness.event(egui::Event::Text(" and the latest edit".into()));
     harness.run();
+    harness.get_by_label("Copy note").click();
+    harness.step();
+    assert!(harness.output().platform_output.commands.iter().any(
+        |command| matches!(command, egui::OutputCommand::CopyText(text) if text == "First draft and the latest edit")
+    ));
     harness.key_press(egui::Key::Escape);
     harness.run();
     harness.get_by_label("Notes").click();
@@ -264,9 +328,13 @@ fn notes_and_the_composer_fit_the_minimum_window_in_both_themes() {
         }
         harness.get_by_label("Quick note").click();
         harness.run();
-        harness.event(egui::Event::Text("A long note\n".repeat(60)));
+        let title = format!("{theme} long note");
+        harness.event(egui::Event::Text(format!(
+            "{title}\n{}",
+            "long note\n".repeat(60)
+        )));
         harness.run();
-        for label in ["Close quick note", "Done"] {
+        for label in ["Close quick note", "Done", "Copy note"] {
             let rect = harness.get_by_label(label).rect();
             assert!(
                 rect.min.x >= 0.0
@@ -278,6 +346,14 @@ fn notes_and_the_composer_fit_the_minimum_window_in_both_themes() {
         }
         harness.get_by_label("Done").click();
         harness.run();
+        let copy_rect = harness.get_by_label(&format!("Copy note: {title}")).rect();
+        assert!(
+            copy_rect.min.x >= 0.0
+                && copy_rect.max.x <= 760.0
+                && copy_rect.min.y >= 0.0
+                && copy_rect.max.y <= 560.0,
+            "Copy note must remain reachable in the list: {copy_rect:?}"
+        );
     }
 }
 

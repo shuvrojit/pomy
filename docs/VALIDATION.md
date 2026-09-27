@@ -11,6 +11,7 @@ Interval automatic backup scheduling and Settings controls validated on 2026-09-
 Logger calendar navigation, date selection, and compact layout validated on 2026-09-27.
 Separate quick-note storage, autosave, and tray access validated on 2026-09-27.
 Board creation layout, name validation, and save recovery validated on 2026-09-27.
+Note and daily-log clipboard controls validated on 2026-09-27.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -19,7 +20,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 132 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 135 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -108,6 +109,13 @@ quick composer receives save/close shortcuts. Quick notes never write into the
 daily journal. The missing list/search controls, lost leading whitespace, native
 refocus issue, and covered-editor shortcut issue were observed failing before
 their fixes passed.
+
+Clipboard controls add three GUI checks for full note bodies and the selected
+day's Markdown in Write and Preview, including Unicode, whitespace, and task links.
+The checks inspect egui's clipboard output at the public UI boundary. Empty editors
+disable copying, failed saves still allow copying the latest draft, and controls
+fit 760×560 in both themes. The missing note and log actions were observed failing
+before implementation. Copying does not edit or remove the source text.
 
 Automatic backups add two core checks for validation and old preference payloads,
 four Engine/filesystem checks for restorable JSON, restart scheduling, a single

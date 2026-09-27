@@ -160,6 +160,8 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   put Pomy in the background. The saved indicator confirms a durable write;
   a storage error preserves your draft and exposes **Retry saving**.
   Use **Write / Preview** for headings, lists, emphasis, code, and links.
+  **Copy log** copies the selected day's full Markdown to the clipboard in either
+  view, including the latest unsaved edits and task links.
   Type `@` or choose **Mention task** to search tasks by task or board name,
   including completed and archived work. Selecting a result inserts a Markdown
   task link; click it in Preview to edit that task. Links follow task renames;
@@ -173,6 +175,8 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   editor is still open. Search any part of a note, select its first-line title
   to edit, or use **Delete** with confirmation. Failed saves keep your latest
   text and offer **Retry note save**.
+  Use **Copy** on a note card or **Copy note** in the editor to copy its full text
+  to the clipboard. A brief **Copied** message confirms the action.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
   and an optional global start/pause shortcut. Click the tray icon to toggle the
   window between visible and background; the timer keeps running. Right-click opens

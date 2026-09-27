@@ -1,4 +1,5 @@
 use super::boards::{BLUE, BoardColors};
+use super::copy_button;
 use crate::{Command, Snapshot};
 use eframe::egui::{self, RichText};
 use std::collections::BTreeMap;
@@ -141,7 +142,7 @@ impl NotesView {
                     ui.horizontal(|ui| {
                         let title = title(text);
                         ui.allocate_ui_with_layout(
-                            egui::vec2((ui.available_width() - 86.0).max(80.0), 34.0),
+                            egui::vec2((ui.available_width() - 176.0).max(80.0), 34.0),
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
                                 if ui
@@ -158,6 +159,16 @@ impl NotesView {
                                 }
                             },
                         );
+                        ui.push_id(id, |ui| {
+                            let response = copy_button(ui, "Copy", text);
+                            response.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Button,
+                                    response.enabled(),
+                                    format!("Copy note: {title}"),
+                                )
+                            });
+                        });
                         let response = ui.add_enabled(
                             !self.drafts.contains_key(&id) && snapshot.error.is_none(),
                             egui::Button::new("Delete"),
@@ -327,6 +338,9 @@ impl NotesView {
                                 .min_size(egui::vec2(86.0, 36.0)),
                             )
                             .clicked();
+                        ui.push_id(id, |ui| {
+                            copy_button(ui, "Copy note", &text);
+                        });
                     });
                 });
             });

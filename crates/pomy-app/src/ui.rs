@@ -2,6 +2,8 @@ use crate::{Command, Snapshot};
 use eframe::egui::{self, Color32, RichText, Vec2};
 use pomy_core::{Mode, Phase, Theme};
 mod boards;
+mod clipboard;
+use clipboard::copy_button;
 mod history;
 mod logger;
 mod navigation;
