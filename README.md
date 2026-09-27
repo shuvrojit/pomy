@@ -186,6 +186,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   and an optional global start/pause shortcut. Click the tray icon to toggle the
   window between visible and background; the timer keeps running. Right-click opens
   the tray menu, where **Show Pomy** and **Settings** always show the window.
+  While running, the tray shows remaining minutes (seconds in the final minute),
+  a shrinking progress ring, and a moving second marker. Focus is blue, short
+  breaks green, and long breaks purple. Pausing freezes the ring, turns it amber,
+  and shows pause bars; finishing shows a check mark. Hover for the exact time and mode.
+  The icon continues updating once per second while the window is closed.
   Closing the window keeps Pomy running
   in the background by default, including on Wayland and desktops without a tray.
   Your timer keeps counting. Launch Pomy again with the same data directory, or use
@@ -412,8 +417,8 @@ session keeps counting, reopens it twice without another instance, and exits usi
 **Quit Pomy**. It verifies the saved timer is paused and captures
 `artifacts/background-reopened.png` and `background-settings.png`.
 
-To verify tray activation and menu actions, also install Waybar, `gdbus`, and Python's
-GObject bindings (`gi`), then run:
+To verify tray activation, countdown animation, and menu actions, also install Waybar,
+`gdbus`, and Python's GObject bindings (`gi`) and Pillow (`PIL`), then run:
 
 ```sh
 POMY_UI_SMOKE=1 POMY_TRAY_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
@@ -425,6 +430,10 @@ open Settings, and quit from the background. It verifies the note's persisted
 text using disposable records and writes `artifacts/tray-settings.png`,
 `tray-quick-note.png`, `tray-quick-note-narrow.png`, `tray-notes-list.png`, and
 `tray-quick-note-light.png`.
+It also verifies that the countdown icon changes while hidden, freezes on Pause,
+advances again after Resume, and stays on the completion mark after Finish.
+Tray pixmaps and Waybar captures are saved as `artifacts/tray-running*.png`,
+`tray-paused*.png`, `tray-resumed*.png`, and `tray-completed*.png`.
 
 ## Packages
 

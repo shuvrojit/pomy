@@ -9,6 +9,7 @@ import time
 import uuid
 
 from gi.repository import Gio, GLib
+from PIL import Image
 
 data, pid = Path(sys.argv[1]), int(sys.argv[2])
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -78,6 +79,32 @@ def activate():
     call(destination, path, "org.kde.StatusNotifierItem", "Activate", GLib.Variant("(ii)", (0, 0)))
 
 
+def icon_pixmap():
+    pixmaps, = call(destination, path, "org.freedesktop.DBus.Properties", "Get",
+                    GLib.Variant("(ss)", ("org.kde.StatusNotifierItem", "IconPixmap")))
+    return tuple((width, height, bytes(pixels))
+                 for width, height, pixels in pixmaps)
+
+
+def wait_phase(expected, timeout=6):
+    for _ in range(timeout * 5):
+        state = probe()
+        tooltip, = call(destination, path, "org.freedesktop.DBus.Properties", "Get",
+                        GLib.Variant("(ss)", ("org.kde.StatusNotifierItem", "ToolTip")))
+        if state["phase"] == expected and expected in str(tooltip):
+            return state
+        time.sleep(0.2)
+    raise AssertionError(f"Tray action should publish {expected}; last state was {state}, tooltip {tooltip}")
+
+
+def save_icon(pixmaps, filename):
+    width, height, argb = max(pixmaps, key=lambda pixmap: pixmap[0] * pixmap[1])
+    rgba = bytes(channel for offset in range(0, len(argb), 4)
+                 for channel in (argb[offset + 1], argb[offset + 2],
+                                 argb[offset + 3], argb[offset]))
+    Image.frombytes("RGBA", (width, height), rgba).save(filename)
+
+
 def menu(label):
     _, layout = call(destination, menu_path, "com.canonical.dbusmenu", "GetLayout",
                      GLib.Variant("(iias)", (0, -1, [])))
@@ -93,7 +120,20 @@ before = probe()
 assert before["phase"] == "Running" and before["session"], "Tray menu should start focus"
 activate()
 wait_windows(0)
-time.sleep(6)
+icon_before = icon_pixmap()
+save_icon(icon_before, "artifacts/tray-running-before.png")
+icon_deadline = time.monotonic() + 6
+icon_after = icon_before
+while time.monotonic() < icon_deadline:
+    time.sleep(0.2)
+    icon_after = icon_pixmap()
+    if icon_after != icon_before:
+        break
+assert icon_after != icon_before, "Running tray icon should update while Pomy is hidden"
+save_icon(icon_after, "artifacts/tray-running-after.png")
+subprocess.run(["grim", "artifacts/tray-running.png"], check=True)
+if time.monotonic() < icon_deadline:
+    time.sleep(icon_deadline - time.monotonic())
 after = probe()
 assert after["phase"] == "Running", "Hiding from the tray must not pause focus"
 assert after["session"] == before["session"], "Toggling must preserve the session"
@@ -165,6 +205,46 @@ wait_windows(1)
 subprocess.run(["grim", "artifacts/tray-settings.png"], check=True)
 activate()
 wait_windows(0)
+menu("Pause")
+paused = wait_phase("Paused")
+assert paused["phase"] == "Paused", "Tray Pause should pause focus"
+assert paused["session"] == before["session"], "Pausing must preserve the session"
+icon_paused = icon_pixmap()
+assert icon_paused != icon_after, "Paused tray icon should differ from the running icon"
+save_icon(icon_paused, "artifacts/tray-paused.png")
+subprocess.run(["grim", "artifacts/tray-paused-screen.png"], check=True)
+time.sleep(1.2)
+assert icon_pixmap() == icon_paused, "Paused tray icon should remain stable"
+menu("Start / resume")
+resumed = wait_phase("Running")
+assert resumed["phase"] == "Running", "Tray Start / resume should resume focus"
+assert resumed["session"] == before["session"], "Resuming must preserve the session"
+icon_resume_start = icon_pixmap()
+assert icon_resume_start != icon_paused, "Resumed tray icon should differ from the paused icon"
+save_icon(icon_resume_start, "artifacts/tray-resumed.png")
+subprocess.run(["grim", "artifacts/tray-resumed-screen.png"], check=True)
+icon_resumed = icon_resume_start
+for _ in range(30):
+    time.sleep(0.2)
+    icon_resumed = icon_pixmap()
+    if icon_resumed != icon_resume_start:
+        break
+assert icon_resumed != icon_resume_start, "Resumed tray icon should show advancing progress"
+save_icon(icon_resumed, "artifacts/tray-resumed-progress.png")
+menu("Finish / skip")
+finished = wait_phase("Completed")
+assert finished["phase"] == "Completed", "Tray Finish / skip should complete focus"
+assert finished["session"] is None, "Finishing should close the completed session"
+icon_finished = icon_pixmap()
+assert icon_finished != icon_paused, "Completed tray icon should differ from the paused icon"
+save_icon(icon_finished, "artifacts/tray-completed.png")
+subprocess.run(["grim", "artifacts/tray-completed-screen.png"], check=True)
+time.sleep(1.2)
+assert icon_pixmap() == icon_finished, "Completed tray icon should remain stable"
+menu("Start / resume")
+next_session = wait_phase("Running")
+assert next_session["session"] and next_session["session"] != before["session"]
+save_icon(icon_pixmap(), "artifacts/tray-short-break.png")
 menu("Quit")
 for _ in range(50):
     try:
@@ -176,5 +256,5 @@ else:
     raise AssertionError("Tray Quit should stop Pomy while hidden")
 assert windows() == 0
 after = probe()
-assert after["phase"] == "Paused" and after["session"] == before["session"]
-print("Tray show/hide, Quick note focus/draft/persistence, Notes/light views, continued focus, Settings, and background Quit verified")
+assert after["phase"] == "Paused" and after["session"] == next_session["session"]
+print("Tray countdown, pause/resume/finish icons, show/hide, Quick note focus/draft/persistence, Notes/light views, Settings, and background Quit verified")
