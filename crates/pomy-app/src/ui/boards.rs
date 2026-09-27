@@ -1,5 +1,7 @@
 use super::{Command, Page, Snapshot, UiState, history};
 use eframe::egui::{self, Color32, RichText};
+mod options;
+pub(super) use options::NameEditor;
 
 impl UiState {
     pub(super) fn boards(
@@ -113,7 +115,7 @@ impl UiState {
         if board.is_some() {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let width = (ui.available_width() - 150.0).max(100.0);
+                let width = (ui.available_width() - 245.0).max(100.0);
                 let previous = self.search.clone();
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.search)
@@ -538,44 +540,34 @@ impl UiState {
         board: &pomy_core::Board,
         commands: &mut Vec<Command>,
     ) {
-        let response = ui
-            .menu_button("…", |ui| {
-                if self
-                    .board_edit
-                    .as_ref()
-                    .is_none_or(|(id, _)| *id != board.id)
+        let colors = BoardColors::new(ui.visuals().dark_mode);
+        let response = ui.button("Board options");
+        egui::Popup::menu(&response)
+            .frame(options::menu_frame(ui, &colors))
+            .show(|ui| {
+                options::menu_header(ui, &colors, &board.name, "Board actions");
+                if options::menu_action(ui, "Rename board", true).clicked() {
+                    self.board_name_editor = Some(NameEditor::board(board));
+                    ui.close();
+                }
+                if options::menu_action(ui, "Add column", true).clicked() {
+                    self.board_name_editor = Some(NameEditor::new_column(board));
+                    ui.close();
+                }
+                ui.separator();
+                if options::menu_action(ui, "Archive board", true)
+                    .on_hover_text(
+                        "Hide this board and its tasks. Restore it from Archived at any time.",
+                    )
+                    .clicked()
                 {
-                    self.board_edit = Some((board.id, board.name.clone()));
-                }
-                let name = &mut self.board_edit.as_mut().unwrap().1;
-                let label = ui.label("Rename board");
-                ui.text_edit_singleline(name).labelled_by(label.id);
-                if ui.button("Save board name").clicked() {
-                    commands.push(Command::RenameBoard {
-                        id: board.id,
-                        name: name.clone(),
-                    });
-                    ui.close();
-                }
-                let label = ui.label("New column");
-                ui.text_edit_singleline(&mut self.column_name)
-                    .labelled_by(label.id);
-                if ui.button("Add column").clicked() {
-                    commands.push(Command::AddColumn {
-                        board: board.id,
-                        name: std::mem::take(&mut self.column_name),
-                    });
-                    ui.close();
-                }
-                if ui.button("Archive board").clicked() {
                     commands.push(Command::ArchiveBoard {
                         id: board.id,
                         archived: true,
                     });
                     ui.close();
                 }
-            })
-            .response;
+            });
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Board options")
         });
@@ -592,57 +584,59 @@ impl UiState {
         column_index: usize,
         commands: &mut Vec<Command>,
     ) {
-        let response = ui
-            .menu_button("…", |ui| {
-                let name = self
-                    .column_edits
-                    .entry(column.id)
-                    .or_insert_with(|| column.name.clone());
-                ui.text_edit_singleline(name);
-                if ui.button("Rename column").clicked() {
-                    commands.push(Command::RenameColumn {
-                        id: column.id,
-                        name: name.clone(),
-                    });
+        let colors = BoardColors::new(ui.visuals().dark_mode);
+        let response = ui.add(egui::Button::new("…").min_size(egui::vec2(28.0, 28.0)));
+        egui::Popup::menu(&response)
+            .frame(options::menu_frame(ui, &colors))
+            .show(|ui| {
+                options::menu_header(ui, &colors, &column.name,
+                    &format!("Column {} of {}", column_index + 1, board.columns.len()));
+                if options::menu_action(ui, "Add task", true).clicked() {
+                    self.task_composer = Some(column.id);
+                    self.task_title.clear();
+                    self.focus_task_title = true;
                     ui.close();
                 }
-                if ui
-                    .add_enabled(column_index > 0, egui::Button::new("Move column left"))
-                    .clicked()
-                {
-                    commands.push(Command::ReorderColumn {
-                        board: board.id,
-                        id: column.id,
-                        position: column_index - 1,
-                    });
+                if options::menu_action(ui, "Rename column", true).clicked() {
+                    self.board_name_editor = Some(NameEditor::column(column));
                     ui.close();
                 }
-                if ui
-                    .add_enabled(
-                        column_index + 1 < board.columns.len(),
-                        egui::Button::new("Move column right"),
-                    )
-                    .clicked()
-                {
-                    commands.push(Command::ReorderColumn {
-                        board: board.id,
-                        id: column.id,
-                        position: column_index + 1,
-                    });
+                ui.separator();
+                if options::menu_action(ui, "Move column left", column_index > 0)
+                    .on_disabled_hover_text("Already the first column.").clicked() {
+                    commands.push(Command::ReorderColumn { board: board.id, id: column.id, position: column_index - 1 });
                     ui.close();
                 }
-                if ui
-                    .add_enabled(
-                        column.role == pomy_core::ColumnRole::Custom && column.task_ids.is_empty(),
-                        egui::Button::new("Remove empty column"),
-                    )
-                    .clicked()
-                {
+                if options::menu_action(ui, "Move column right", column_index + 1 < board.columns.len())
+                    .on_disabled_hover_text("Already the last column.").clicked() {
+                    commands.push(Command::ReorderColumn { board: board.id, id: column.id, position: column_index + 1 });
+                    ui.close();
+                }
+                ui.separator();
+                let reason = if column.role != pomy_core::ColumnRole::Custom {
+                    Some("Default columns cannot be removed.")
+                } else if !column.task_ids.is_empty() {
+                    Some("Move all tasks out before removing.")
+                } else {
+                    None
+                };
+                let remove = ui.scope(|ui| {
+                        ui.visuals_mut().override_text_color = Some(if reason.is_none() {
+                            ui.visuals().error_fg_color
+                        } else {
+                            colors.muted
+                        });
+                    options::menu_action(ui, "Remove column", reason.is_none())
+                }).inner;
+                if remove.clicked() {
                     commands.push(Command::RemoveColumn(column.id));
                     ui.close();
                 }
-            })
-            .response;
+                if let Some(reason) = reason {
+                    ui.label(RichText::new(reason).size(12.0).color(colors.muted))
+                        .on_hover_text("Custom columns must be empty, including archived tasks. Restore archived tasks to move them.");
+                }
+            });
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,

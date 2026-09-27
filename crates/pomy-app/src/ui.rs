@@ -56,9 +56,7 @@ pub struct UiState {
     notes: notes::NotesView,
     confirmation: Option<(String, Command)>,
     search: String,
-    column_name: String,
-    board_edit: Option<(uuid::Uuid, String)>,
-    column_edits: std::collections::BTreeMap<uuid::Uuid, String>,
+    board_name_editor: Option<boards::NameEditor>,
 }
 
 impl UiState {
@@ -151,6 +149,11 @@ impl UiState {
         // keyboard input, including shortcuts handled outside egui widgets.
         if !self.notes.is_open() {
             self.board_composer(ui, snapshot, &mut commands);
+            if let Some(editor) = &mut self.board_name_editor
+                && editor.show(ui.ctx(), snapshot, &mut commands)
+            {
+                self.board_name_editor = None;
+            }
             if let Some(editor) = &mut self.editor
                 && editor.show(ui.ctx(), snapshot, &mut commands)
             {
