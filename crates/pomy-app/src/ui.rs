@@ -34,6 +34,9 @@ pub struct UiState {
     focus_board_name: bool,
     board_composer_open: bool,
     board_name: String,
+    board_name_invalid: bool,
+    board_creation_pending: Option<std::collections::BTreeSet<uuid::Uuid>>,
+    board_creation_retry_needed: bool,
     task_title: String,
     task_composer: Option<uuid::Uuid>,
     focus_task_title: bool,
@@ -145,7 +148,7 @@ impl UiState {
         // Keep other modal drafts intact while the tray's quick composer owns
         // keyboard input, including shortcuts handled outside egui widgets.
         if !self.notes.is_open() {
-            self.board_composer(ui, &mut commands);
+            self.board_composer(ui, snapshot, &mut commands);
             if let Some(editor) = &mut self.editor
                 && editor.show(ui.ctx(), snapshot, &mut commands)
             {

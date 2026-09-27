@@ -243,57 +243,223 @@ impl UiState {
         self.page = Page::Boards;
         self.board_composer_open = true;
         self.focus_board_name = true;
-        self.board_name.clear();
+        if self.board_creation_pending.is_none() {
+            self.board_name.clear();
+        }
+        self.board_name_invalid = false;
     }
 
-    pub(super) fn board_composer(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+    pub(super) fn board_composer(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        commands: &mut Vec<Command>,
+    ) {
+        // A new board may already be in memory when its storage write fails.
+        // Distinguish it from same-named boards and wait for durable storage.
+        let created = self.board_creation_pending.as_ref().and_then(|before| {
+            snapshot
+                .state
+                .boards
+                .boards
+                .iter()
+                .find(|board| !before.contains(&board.id) && board.name == self.board_name.trim())
+                .map(|board| board.id)
+        });
+        if let Some(id) = created
+            && snapshot.error.is_none()
+        {
+            self.board = Some(id);
+            self.search.clear();
+            self.board_creation_pending = None;
+            self.board_creation_retry_needed = false;
+            self.board_composer_open = false;
+            self.board_name.clear();
+        }
+        if self.board_creation_pending.is_some() && created.is_none() {
+            if snapshot.error.is_some() {
+                self.board_creation_retry_needed = true;
+            } else if std::mem::take(&mut self.board_creation_retry_needed) {
+                // Recover a request rejected before it ran, even when the user
+                // resolves the storage error after closing this dialog.
+                commands.push(Command::AddBoard(self.board_name.clone()));
+            }
+        }
         if !self.board_composer_open {
             return;
         }
+        let saving = self.board_creation_pending.is_some();
+        let waiting = saving && snapshot.error.is_none();
         let mut submit = false;
         let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::new("create_board")).show(ui.ctx(), |ui| {
-            let colors = BoardColors::new(ui.visuals().dark_mode);
-            colors.apply(ui);
-            ui.set_width(360.0_f32.min(ui.ctx().content_rect().width() - 64.0));
-            ui.heading("A fresh space for your work");
-            ui.label("Give your board a name. You can change it later.");
-            ui.add_space(10.0);
-            let label = ui.label("Board name");
-            let name = ui
-                .add(
-                    egui::TextEdit::singleline(&mut self.board_name)
-                        .hint_text("e.g. Work, Study, Personal")
-                        .desired_width(f32::INFINITY)
-                        .margin(egui::vec2(12.0, 10.0)),
-                )
-                .labelled_by(label.id);
-            if std::mem::take(&mut self.focus_board_name) {
-                name.request_focus();
-            }
-            let enter = (name.has_focus() || name.lost_focus())
-                && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let valid = !self.board_name.trim().is_empty();
-            if enter && !valid {
-                name.request_focus();
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(valid, |ui| {
-                    let clicked = primary_button(ui, "Create board").clicked();
-                    submit = valid && (clicked || enter);
+        let mut retry = false;
+        let colors = BoardColors::new(ui.visuals().dark_mode);
+        let modal = egui::Modal::new(egui::Id::new("create_board"))
+            .frame(
+                egui::Frame::new()
+                    .fill(colors.surface)
+                    .stroke(egui::Stroke::new(1.0, colors.border))
+                    .corner_radius(16)
+                    .inner_margin(24),
+            )
+            .show(ui.ctx(), |ui| {
+                colors.apply(ui);
+                ui.set_width((ui.ctx().content_rect().width() - 80.0).clamp(240.0, 440.0));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("New board").size(24.0).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let close = ui.add_enabled(
+                            !waiting,
+                            egui::Button::new("×").min_size(egui::vec2(32.0, 32.0)),
+                        );
+                        close.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                !waiting,
+                                "Close board dialog",
+                            )
+                        });
+                        cancel = close
+                            .on_hover_text(if saving {
+                                "Close; the pending board stays available for retry"
+                            } else {
+                                "Cancel creating this board"
+                            })
+                            .clicked();
+                    });
                 });
-                cancel = ui.button("Cancel").clicked();
+                ui.label(
+                    RichText::new("Keep a project’s tasks together in one place.")
+                        .color(colors.muted),
+                );
+                ui.add_space(12.0);
+                let label = ui.label(RichText::new("Board name").strong());
+                let name = ui
+                    .add_enabled_ui(!saving, |ui| {
+                        ui.add_sized(
+                            [ui.available_width(), 44.0],
+                            egui::TextEdit::singleline(&mut self.board_name)
+                                .hint_text("e.g. Website launch")
+                                .desired_width(f32::INFINITY)
+                                .margin(egui::vec2(12.0, 12.0)),
+                        )
+                        .labelled_by(label.id)
+                    })
+                    .inner;
+                if std::mem::take(&mut self.focus_board_name) {
+                    name.request_focus();
+                }
+                let enter = (name.has_focus() || name.lost_focus())
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let valid = !self.board_name.trim().is_empty();
+                if enter && !valid {
+                    name.request_focus();
+                    self.board_name_invalid = true;
+                }
+                if valid {
+                    self.board_name_invalid = false;
+                }
+                if self.board_name_invalid {
+                    ui.colored_label(ui.visuals().error_fg_color, "Give your board a name.");
+                } else {
+                    ui.label(
+                        RichText::new("You can change the name later.")
+                            .size(12.0)
+                            .color(colors.muted),
+                    );
+                }
+                if snapshot.error.is_some() {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        RichText::new("Board not saved").strong(),
+                    );
+                    ui.label(
+                        RichText::new("Your name is kept here. Retry when storage is available.")
+                            .size(12.0)
+                            .color(colors.muted),
+                    );
+                }
+                ui.add_space(6.0);
+                egui::Frame::new()
+                    .fill(colors.card)
+                    .corner_radius(8)
+                    .inner_margin(12)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new("Starts with three columns")
+                                .size(12.0)
+                                .color(colors.muted),
+                        );
+                        ui.horizontal(|ui| {
+                            let width =
+                                (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0;
+                            for (label, color) in [
+                                ("Todo", colors.muted),
+                                ("In Progress", BLUE),
+                                ("Done", Color32::from_rgb(52, 180, 137)),
+                            ] {
+                                ui.allocate_ui(egui::vec2(width, 22.0), |ui| {
+                                    ui.horizontal(|ui| {
+                                        let (dot, _) = ui.allocate_exact_size(
+                                            egui::vec2(8.0, 8.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().circle_filled(dot.center(), 3.0, color);
+                                        ui.label(label);
+                                    });
+                                });
+                            }
+                        });
+                    });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(if waiting {
+                            "Creating…"
+                        } else {
+                            "Enter to create"
+                        })
+                        .size(11.0)
+                        .color(colors.muted),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if snapshot.error.is_some() {
+                            retry = primary_button(ui, "Retry board save").clicked();
+                        } else {
+                            ui.add_enabled_ui(valid && !saving, |ui| {
+                                let clicked = primary_button(ui, "Create board").clicked();
+                                submit = valid && !saving && (clicked || enter);
+                            });
+                        }
+                        cancel |= ui
+                            .add_enabled(
+                                !waiting,
+                                egui::Button::new(if saving { "Close" } else { "Cancel" })
+                                    .min_size(egui::vec2(80.0, 36.0)),
+                            )
+                            .clicked();
+                    });
+                });
             });
-        });
-        if submit && !self.board_name.trim().is_empty() {
-            commands.push(Command::AddBoard(std::mem::take(&mut self.board_name)));
-            self.board = None;
-            self.search.clear();
+        if submit {
+            self.board_creation_pending =
+                Some(snapshot.state.boards.boards.iter().map(|b| b.id).collect());
+            commands.push(Command::AddBoard(self.board_name.clone()));
         }
-        if submit || cancel || modal.should_close() {
+        if retry {
+            commands.push(Command::RetrySave);
+        }
+        cancel |= !waiting
+            && modal.is_top_modal
+            && !modal.any_popup_open
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if cancel {
             self.board_composer_open = false;
-            self.board_name.clear();
+            if self.board_creation_pending.is_none() {
+                self.board_name.clear();
+            }
         }
     }
 }
