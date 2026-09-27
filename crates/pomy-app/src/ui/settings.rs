@@ -1,3 +1,4 @@
+mod backups;
 mod controls;
 
 use super::*;
@@ -13,6 +14,7 @@ impl UiState {
     ) {
         if self.preferences.is_none() {
             self.excluded_apps_text = None;
+            self.backup_interval_unit = None;
         }
         if self.saved_preferences.as_ref() != Some(&snapshot.state.preferences) {
             let saved = &snapshot.state.preferences;
@@ -26,6 +28,7 @@ impl UiState {
             } else {
                 self.preferences = Some(saved.clone());
                 self.excluded_apps_text = None;
+                self.backup_interval_unit = None;
             }
             self.saved_preferences = Some(saved.clone());
         }
@@ -118,7 +121,11 @@ impl UiState {
                     }
                 });
                 section(ui, "Distraction rules", colors, |ui| rules(ui, prefs, snapshot, colors));
-                section(ui, "Data and backups", colors, |ui| data(ui, snapshot, commands, &mut self.confirmation, colors));
+                section(ui, "Data and backups", colors, |ui| {
+                    backups::show(ui, prefs, &mut self.backup_interval_unit, snapshot, colors);
+                    ui.separator();
+                    data(ui, snapshot, commands, &mut self.confirmation, colors);
+                });
             });
         let preferences_changed = *prefs != snapshot.state.preferences;
         let schedule_changed = *schedule != *snapshot.state.timer.settings();
@@ -128,7 +135,7 @@ impl UiState {
         ui.separator();
         if let Some(error) = &error {
             ui.label(
-                RichText::new("Fix the highlighted rule before saving.")
+                RichText::new("Fix invalid settings before saving.")
                     .size(12.0)
                     .color(colors.danger),
             )
@@ -157,6 +164,7 @@ impl UiState {
                 *prefs = snapshot.state.preferences.clone();
                 *schedule = snapshot.state.timer.settings().clone();
                 *excluded = prefs.excluded_apps.join("\n");
+                self.backup_interval_unit = None;
             }
             if ui
                 .add_enabled(
@@ -218,7 +226,7 @@ fn data(
     confirmation: &mut Option<(String, Command)>,
     colors: Colors,
 ) {
-    ui.small("Back up your sessions, projects, and preferences to a file.");
+    ui.small("Export your sessions, projects, daily logs, and preferences to a JSON file.");
     let stopped = !matches!(snapshot.state.timer.phase(), Phase::Running | Phase::Paused);
     ui.horizontal_wrapped(|ui| {
         if ui.button("Export JSON backup").clicked()
@@ -243,10 +251,10 @@ fn data(
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete history").color(colors.danger))).clicked() {
-            *confirmation = Some(("Delete all recorded sessions? Boards and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory));
+            *confirmation = Some(("Delete all recorded sessions? Boards, daily logs, and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory));
         }
         if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete all data").color(colors.danger))).clicked() {
-            *confirmation = Some(("Delete all sessions, boards, tasks, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll));
+            *confirmation = Some(("Delete all sessions, boards, tasks, daily logs, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll));
         }
     });
     if !stopped {

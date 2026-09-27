@@ -39,6 +39,7 @@ pub struct UiState {
     editor: Option<task_editor::TaskEditor>,
     preferences: Option<pomy_core::Preferences>,
     excluded_apps_text: Option<String>,
+    backup_interval_unit: Option<u32>,
     saved_preferences: Option<pomy_core::Preferences>,
     schedule: Option<pomy_core::TimerSettings>,
     saved_schedule: Option<pomy_core::TimerSettings>,
