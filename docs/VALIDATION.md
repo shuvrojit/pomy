@@ -7,6 +7,7 @@ Board dragging and drop placement validated on 2026-09-08.
 Task editor layout, keyboard controls, and save recovery validated on 2026-09-08.
 Daily Markdown logging, task mentions, date selection, and save recovery validated
 on 2026-09-27 on the same host.
+Interval automatic backup scheduling and Settings controls validated on 2026-09-27.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -15,7 +16,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 104 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 113 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -23,6 +24,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
 | Task editor in private Sway (debug build) | Dark/light editors, rendered Markdown preview, and 760×560 layout inspected; initial title focus, keyboard editing and save, and durable title/description/estimate verified with disposable data |
 | Daily logger in private Sway (debug build) | Today edited and persisted after Quit; previous-day Markdown and task mention preserved; dark/light previews and populated 760×560 editor inspected |
+| Automatic backups in private Sway (debug build) | Enabled six-hour schedule generated a JSON backup; restore recovered project/task/preferences/daily log and its mention; folder, interval, last/next status, dark/light themes, and 760×560 layout inspected |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
@@ -78,6 +80,17 @@ followed by undo, saving without rendering another frame, and rejected saves aft
 an unrelated storage error. The delayed-save and rejected-save cases were observed
 failing before their fixes. Saves are acknowledged only after a successful commit;
 the desktop host continues saving in the background and drains drafts before Quit.
+
+Automatic backups add two core checks for validation and old preference payloads,
+four Engine/filesystem checks for restorable JSON, restart scheduling, a single
+overdue catch-up, folder errors with bounded retry, interval/folder changes,
+disabling, and re-enabling between ticks. Three GUI checks cover choosing and saving
+a six-hour interval, folder validation and discard at 760×560, and preserving
+unsaved settings when backup status changes. The initial missing controls and the
+skipped first backup after re-enabling were observed failing before their fixes.
+Destination writes use an independent worker; final JSON files are published
+atomically with unique names. Schedule success receipts are local to the database
+directory, so they survive restart without becoming imported preferences.
 
 The board refresh adds test-first checks for keyboard board creation/cancellation,
 direct column task creation with durable placement, search feedback and board context,

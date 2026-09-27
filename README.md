@@ -173,6 +173,24 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   keeps your logs; deleting all data clears them. Finish or discard the active timer
   before restore or deletion.
 
+### Automatic backups
+
+In **Settings → Data and backups**, enable **Automatic backups**, choose a
+**Backup folder**, and set **Back up every** to an interval in minutes, hours, or
+days. Select **Save changes** to apply it. You can type a full folder path or use
+**Browse backup folder**; a missing destination folder is created when backing up.
+
+The first backup runs after enabling, then repeats at the selected interval.
+Pomy must be running, including in the background. If a backup becomes due while
+Pomy is closed or the computer is asleep, it makes one catch-up backup when it
+can run again. Settings shows the last backup, the next scheduled backup, and
+any folder errors. Failed backups retry automatically without pausing your timer.
+
+Each timestamped JSON file contains sessions, boards, tasks, daily logs, and
+preferences, and can be opened with **Restore JSON backup**. Earlier backups
+are kept. Disabling automatic backups stops future scheduled exports and keeps
+files already written.
+
 ## Privacy and accounting
 
 Application capture is off by default. Window-title capture requires its own opt-in.
@@ -314,6 +332,17 @@ This uses disposable tasks, captures `artifacts/timer-dark.png`, `timer-light.pn
 `timer-picker-narrow.png`, `timer-search.png`, `timer-selected.png`, and
 `timer-focusing.png`, and verifies that keyboard selection started recorded focus
 on the chosen task.
+
+To inspect automatic backup settings and restore a generated backup using only
+disposable sample data:
+
+```sh
+POMY_UI_SMOKE=1 POMY_AUTO_BACKUP_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This writes `artifacts/settings-auto-backup-dark.png`,
+`settings-auto-backup-light.png`, and `settings-auto-backup-narrow.png` and checks
+that the generated JSON restores its project, task, preferences, and daily log.
 
 To inspect Settings in both themes, at the minimum window size, and with unsaved edits:
 

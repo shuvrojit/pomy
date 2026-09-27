@@ -41,6 +41,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=90; fi
+    if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
@@ -53,6 +54,10 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
+    if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
+        cargo build -p pomy --example auto_backup_fixture --locked --target-dir target/desktop -j 2
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
@@ -60,6 +65,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
+    elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example auto_backup_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
@@ -141,6 +148,23 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
         grim artifacts/logger-narrow.png
+        wtype -s 500 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
+        # Settings is the fifth route after Timer, Boards, History, and Logger.
+        wtype -s 1000 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 1000 -k Return -s 1000
+        # Drag the Settings scroll bar to Data and backups. The pointer helper
+        # is guarded to this run's disposable Wayland compositor.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1252 250 1252 700 artifacts/settings-auto-backup-dark.png
+        sleep 2
+        # The Light theme control keeps its established wide-layout position.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/settings-auto-backup-light-click.png
+        sleep 1
+        grim artifacts/settings-auto-backup-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        # The 760x560 layout has a shorter scroll viewport; drag its scrollbar
+        # again to keep the backup folder, interval, and status in view.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1232 440 1232 700 artifacts/settings-auto-backup-narrow.png
         wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
@@ -257,5 +281,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify
+    fi
+    if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example auto_backup_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify
     fi
 fi
