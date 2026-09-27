@@ -1,5 +1,8 @@
 use eframe::egui;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
@@ -196,6 +199,150 @@ fn the_calendar_selects_leap_days_and_invalid_dates_preserve_the_open_entry_in_a
         harness.get_by_label("Daily log").value().as_deref(),
         Some("Keep this day")
     );
+}
+
+#[test]
+fn calendar_browsing_stays_open_and_adjacent_days_open_their_saved_entry() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = logger(&directory.path().join("pomy.db"));
+    choose_date(&mut harness, "2026-08-31");
+    harness.get_by_label("Daily log").focus();
+    harness.get_by_label("Daily log").type_text("August notes");
+    harness.run();
+    choose_date(&mut harness, "2026-09-27");
+    harness.get_by_label("Calendar").click();
+    harness.run();
+    harness.get_by_label("Previous month").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("Next month").is_some(),
+        "Browsing months must keep the calendar open"
+    );
+    assert_eq!(
+        harness.get_by_label("Log date").value().as_deref(),
+        Some("2026-09-27")
+    );
+    harness.get_by_label("Next month").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("2026-08-31").is_some(),
+        "Adjacent month days should fill the first and last week"
+    );
+    harness.get_by_label("2026-08-31").click();
+    harness.run();
+    assert_eq!(
+        harness.get_by_label("Log date").value().as_deref(),
+        Some("2026-08-31")
+    );
+    assert_eq!(
+        harness.get_by_label("Daily log").value().as_deref(),
+        Some("August notes")
+    );
+    assert!(
+        harness.query_by_label("Previous month").is_none(),
+        "Selecting a date closes the picker"
+    );
+}
+
+#[test]
+fn calendar_today_action_and_keyboard_dismissal_preserve_the_selected_day() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = logger(&directory.path().join("pomy.db"));
+    choose_date(&mut harness, "2026-08-31");
+    harness.get_by_label("Daily log").focus();
+    harness
+        .get_by_label("Daily log")
+        .type_text("Keep August notes");
+    harness.run();
+    harness.get_by_label("Calendar").click();
+    harness.run();
+    assert!(
+        harness.query_by_label("Go to today").is_some(),
+        "The popup needs a quick route back to today"
+    );
+    assert!(
+        harness
+            .get_by_label("2026-08-31")
+            .accesskit_node()
+            .description()
+            .unwrap_or_default()
+            .contains("Has a log")
+    );
+    harness.get_by_label("Next month").focus();
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    harness.get_by_label("September 2026");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.query_by_label("Previous month").is_none());
+    assert_eq!(
+        harness.get_by_label("Log date").value().as_deref(),
+        Some("2026-08-31")
+    );
+    assert_eq!(
+        harness.get_by_label("Daily log").value().as_deref(),
+        Some("Keep August notes")
+    );
+    harness.get_by_label("Calendar").click();
+    harness.run();
+    harness.get_by_label("August 2026");
+    harness.get_by_label("Go to today").click();
+    harness.run();
+    assert_eq!(
+        harness.get_by_label("Log date").value().unwrap(),
+        chrono::Local::now().date_naive().to_string()
+    );
+    assert!(harness.query_by_label("Previous month").is_none());
+}
+
+#[test]
+fn six_week_calendar_keeps_date_and_navigation_controls_reachable_in_a_small_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = logger(&directory.path().join("pomy.db"));
+    harness.set_size(egui::vec2(760.0, 560.0));
+    harness.run();
+    choose_date(&mut harness, "2026-08-31");
+    for theme in ["Light theme", "Dark theme"] {
+        harness.get_by_label(theme).click();
+        harness.run();
+        harness.get_by_label("Calendar").click();
+        harness.run();
+        for label in [
+            "Previous month",
+            "Next month",
+            "2026-07-27",
+            "2026-08-01",
+            "2026-08-31",
+            "2026-09-06",
+            "Go to today",
+        ] {
+            let rect = harness.get_by_label(label).rect();
+            assert!(
+                rect.min.x >= 0.0
+                    && rect.max.x <= 760.0
+                    && rect.min.y >= 0.0
+                    && rect.max.y <= 560.0,
+                "{theme}: {label} must fit the small window: {rect:?}"
+            );
+        }
+        for day in ["2026-08-01", "2026-08-31"] {
+            let rect = harness.get_by_label(day).rect();
+            assert!(
+                rect.width() >= 36.0 && rect.height() >= 36.0,
+                "Day buttons need a comfortable pointer target: {rect:?}"
+            );
+        }
+        harness.get_by_label("2026-08-31").focus();
+        harness.run();
+        harness.key_press(egui::Key::Enter);
+        harness.run();
+        assert!(harness.query_by_label("Previous month").is_none());
+        assert_eq!(
+            harness.get_by_label("Log date").value().as_deref(),
+            Some("2026-08-31")
+        );
+    }
 }
 
 #[test]

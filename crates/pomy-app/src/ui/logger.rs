@@ -107,23 +107,43 @@ impl LogView {
                 }
             }
             let mut picked = None;
-            ui.menu_button("Calendar", |ui| {
-                let month = self
-                    .calendar_month
-                    .get_or_insert(self.date.with_day(1).unwrap());
-                picked = calendar::show(ui, month, self.date, |day| {
-                    let key = day.to_string();
-                    self.drafts
-                        .get(&key)
-                        .map(|d| !d.text.is_empty())
-                        .unwrap_or_else(|| snapshot.state.daily_logs.contains_key(&key))
+            let calendar_button = ui.button("Calendar");
+            if calendar_button.clicked()
+                && !egui::Popup::is_id_open(
+                    ui.ctx(),
+                    egui::Popup::default_response_id(&calendar_button),
+                )
+            {
+                self.calendar_month = Some(self.date.with_day(1).unwrap());
+            }
+            egui::Popup::from_toggle_button_response(&calendar_button)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .gap(6.0)
+                .frame(
+                    egui::Frame::popup(ui.style())
+                        .fill(colors.surface)
+                        .stroke(egui::Stroke::new(1.0, colors.border))
+                        .corner_radius(12)
+                        .inner_margin(14),
+                )
+                .show(|ui| {
+                    let month = self
+                        .calendar_month
+                        .get_or_insert(self.date.with_day(1).unwrap());
+                    picked = calendar::show(ui, month, self.date, |day| {
+                        let key = day.to_string();
+                        self.drafts
+                            .get(&key)
+                            .map(|d| !d.text.is_empty())
+                            .unwrap_or_else(|| snapshot.state.daily_logs.contains_key(&key))
+                    });
+                    if picked.is_some() {
+                        ui.close();
+                    }
                 });
-                if picked.is_some() {
-                    ui.close();
-                }
-            });
             if let Some(day) = picked {
                 self.select(day);
+                calendar_button.request_focus();
             }
         });
         if self.invalid_date {
