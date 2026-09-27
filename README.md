@@ -145,6 +145,17 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   values. The save bar stays visible while you scroll. Timer controls are locked
   during active or paused sessions. **Desktop status** opens a separate diagnostics
   window, and deleting data still requires confirmation.
+- **Logger:** keep a Markdown journal with one entry per day. It opens on today's
+  local date; use **Previous day**, **Next day**, **Today**, or enter `YYYY-MM-DD`
+  and choose **Open date**. The **Calendar** marks days that already have entries.
+  Text saves automatically on this device, including when you switch pages or
+  put Pomy in the background. The saved indicator confirms a durable write;
+  a storage error preserves your draft and exposes **Retry saving**.
+  Use **Write / Preview** for headings, lists, emphasis, code, and links.
+  Type `@` or choose **Mention task** to search tasks by task or board name,
+  including completed and archived work. Selecting a result inserts a Markdown
+  task link; click it in Preview to edit that task. Links follow task renames;
+  missing tasks show as unavailable. Clear all text to remove an entry.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
   and an optional global start/pause shortcut. Click the tray icon to toggle the
   window between visible and background; the timer keeps running. Right-click opens
@@ -158,7 +169,9 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   in Settings and save the change.
 - **Data:** JSON backup and validated transactional restore, CSV export of a filtered
   view, history deletion, and full reset. Restore creates a separate backup of the
-  previous data. Finish or discard the active timer before restore or deletion.
+  previous data. Daily logs are included in JSON backups. Deleting session history
+  keeps your logs; deleting all data clears them. Finish or discard the active timer
+  before restore or deletion.
 
 ## Privacy and accounting
 
@@ -230,7 +243,7 @@ POMY_UI_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -
 
 The script starts and stops its own isolated headless compositor. It does not stop or
 inspect existing applications. Screenshots are written to `artifacts/timer.png`,
-`boards.png`, `history.png`, and `settings.png`, plus `sidebar-light.png`,
+`boards.png`, `history.png`, `logger.png`, and `settings.png`, plus `sidebar-light.png`,
 `sidebar-collapsed-light.png`, and `sidebar-collapsed-dark.png`.
 
 To inspect populated boards, including long task titles, in both themes and at the
@@ -266,6 +279,17 @@ POMY_UI_SMOKE=1 POMY_EDITOR_SMOKE=1 POMY_BINARY=target/release-build/release/pom
 This uses the same private compositor and disposable boards, captures
 `artifacts/editor-dark.png`, `editor-preview.png`, `editor-light.png`, and
 `editor-narrow.png`, and checks the saved task through the application engine.
+
+To check daily Markdown logging with disposable entries and task mentions:
+
+```sh
+POMY_UI_SMOKE=1 POMY_LOGGER_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This captures `artifacts/logger-dark.png`, `logger-today-edited.png`,
+`logger-previous-write.png`, `logger-markdown-preview-dark.png`,
+`logger-markdown-preview-light.png`, and `logger-narrow.png`. It checks that today's
+edited text and the previous day's entry and task mention survive quitting.
 
 To inspect populated analytics with disposable sample sessions:
 

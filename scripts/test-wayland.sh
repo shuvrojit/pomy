@@ -40,6 +40,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
+    if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=90; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
@@ -48,11 +49,17 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
+    if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
+        cargo build -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example timer_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
         cargo run -p pomy --example analytics_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
+    elif [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
@@ -107,14 +114,42 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 750 520 720 335 artifacts/board-reordering.png
         grim artifacts/board-drag-after.png
         wtype -s 1000 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
+        # The first four sidebar entries are Timer, Boards, History, and Logger.
+        wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 1000 -k Return -s 1000
+        grim artifacts/logger-dark.png
+        # Click the daily editor, then use the private virtual keyboard to
+        # replace today's draft. This keeps the text entry independent of the
+        # Logger toolbar's optional date controls.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 500 300 500 300 artifacts/logger-editor-click.png
+        wtype -s 300 -M ctrl -k a -m ctrl -s 250 'Today note saved by native smoke.' -s 1200
+        grim artifacts/logger-today-edited.png
+        # Select the seeded previous-day entry and show its rendered Markdown
+        # and task link in Preview.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 307 113 307 113 artifacts/logger-previous-click.png
+        sleep 0.5
+        grim artifacts/logger-previous-write.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 375 213 375 213 artifacts/logger-preview-click.png
+        sleep 0.5
+        grim artifacts/logger-markdown-preview-dark.png
+        # This is the established Light theme coordinate in the wide layout.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/logger-light-click.png
+        sleep 1
+        grim artifacts/logger-markdown-preview-light.png
+        # Capture a narrow editor with the previous-day Markdown loaded.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 302 213 302 213 artifacts/logger-write-click.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/logger-narrow.png
+        wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
     elif [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
         sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
     elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png
-        # Reach Light (sixth sidebar control), then the timer's task picker.
-        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        # Reach Light (seventh sidebar control), then the timer's task picker.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
         grim artifacts/timer-light.png
         swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
@@ -132,7 +167,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         # Headless seats have no pointer device, so navigate accessible buttons by Tab.
         wtype -s 1000 -k Tab -s 1000
         pomy_previous=timer
-        for pomy_page in boards history settings; do
+        for pomy_page in boards history logger settings; do
             wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
             sleep 0.5
             grim "artifacts/$pomy_page.png"
@@ -164,7 +199,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
             cp artifacts/history.png artifacts/analytics-dark.png
             # From Light, return to History. Then reach the range controls by Tab.
-            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
             grim artifacts/analytics-light.png
             swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
             sleep 1
@@ -187,7 +222,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
             grim artifacts/analytics-narrow.png
         elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
             # Return from the light-theme control to Boards using this private keyboard.
-            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
             grim artifacts/boards-light.png
             swaymsg output HEADLESS-1 mode 760x560 > /dev/null
             sleep 1
@@ -219,5 +254,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify-editor
+    fi
+    if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
+        cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data" --verify
     fi
 fi

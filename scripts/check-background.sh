@@ -20,10 +20,10 @@ pomy_wait_windows() {
     exit 1
 }
 
-# Focus now follows eight sidebar controls, three modes, and the task picker.
+# Focus now follows nine sidebar controls, three modes, and the task picker.
 set -- -s 1000
 pomy_tab=0
-while [ "$pomy_tab" -lt 13 ]; do
+while [ "$pomy_tab" -lt 14 ]; do
     set -- "$@" -k Tab -s 750
     pomy_tab=$((pomy_tab + 1))
 done
@@ -61,7 +61,7 @@ pomy_wait_windows 1
 kill -0 "$pomy_background_pid"
 # Quit through Settings, so desktops without a tray have a visible exit action.
 swaymsg output HEADLESS-1 mode 760x560 > /dev/null
-wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
+wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
 wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750
 grim artifacts/background-settings.png
 wtype -s 750 -k Return -s 1000
