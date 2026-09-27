@@ -1,5 +1,6 @@
 mod engine;
-pub use engine::{Command, Engine, Snapshot};
+pub use engine::{AutoBackupStatus, Command, Engine, Snapshot};
+mod auto_backup;
 mod ui;
 pub use ui::UiState;
 mod runtime;

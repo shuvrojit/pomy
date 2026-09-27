@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use pomy_core::{
     Activity, AppState, PauseReason, Phase, Session, SessionOutcome, Stamp, TimerSettings,
 };
@@ -95,6 +96,15 @@ pub struct Snapshot {
     pub notice: Option<String>,
     pub capabilities: Capabilities,
     pub saved_log_edit: Option<Uuid>,
+    pub auto_backup: AutoBackupStatus,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AutoBackupStatus {
+    pub last_success: Option<DateTime<Utc>>,
+    pub next_due: Option<DateTime<Utc>>,
+    pub error: Option<String>,
+    pub in_progress: bool,
 }
 
 pub struct Engine {
@@ -111,17 +121,20 @@ pub struct Engine {
     capabilities: Capabilities,
     locked: Option<bool>,
     event_locked: Option<bool>,
+    auto_backup: crate::auto_backup::AutoBackup,
 }
 
 impl Engine {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
-        let mut store = Store::open(path).map_err(|e| e.to_string())?;
+        let mut store = Store::open(path.as_ref()).map_err(|e| e.to_string())?;
         let mut state = store.load().map_err(|e| e.to_string())?;
         state.validate()?;
         state.timer.recover();
         let pending = state.timer.take_finished();
         store.commit(&state, &pending).map_err(|e| e.to_string())?;
         let history = Arc::new(store.sessions().map_err(|e| e.to_string())?);
+        let mut auto_backup = crate::auto_backup::AutoBackup::open(path.as_ref());
+        auto_backup.configure(&state.preferences.auto_backup);
         Ok(Self {
             state,
             history,
@@ -136,6 +149,7 @@ impl Engine {
             capabilities: Capabilities::default(),
             locked: None,
             event_locked: None,
+            auto_backup,
         })
     }
     pub fn snapshot(&self) -> Snapshot {
@@ -146,6 +160,9 @@ impl Engine {
             notice: self.notice.clone(),
             capabilities: self.capabilities.clone(),
             saved_log_edit: self.saved_log_edit,
+            auto_backup: self
+                .auto_backup
+                .status(self.state.preferences.auto_backup.interval_minutes),
         }
     }
     pub fn dispatch(&mut self, command: Command, now: Stamp) -> Result<(), String> {
@@ -402,6 +419,14 @@ impl Engine {
         {
             self.persist(now)?;
         }
+        let settings = self.state.preferences.auto_backup.clone();
+        let backup_json =
+            if self.error.is_none() && self.auto_backup.should_start(&settings, now.unix_ms) {
+                Some(self.store.export_json().map_err(|error| error.to_string()))
+            } else {
+                None
+            };
+        self.auto_backup.tick(&settings, now.unix_ms, backup_json);
         Ok(())
     }
     pub fn take_completions(&mut self) -> Vec<Session> {
@@ -412,6 +437,9 @@ impl Engine {
         self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);
         self.pending.clear();
         self.completions.clear();
+        self.auto_backup.invalidate();
+        self.auto_backup
+            .configure(&self.state.preferences.auto_backup);
         Ok(())
     }
     fn persist(&mut self, now: Stamp) -> Result<(), String> {
@@ -424,6 +452,8 @@ impl Engine {
         if let Some(edit_id) = self.pending_log_edit.take() {
             self.saved_log_edit = Some(edit_id);
         }
+        self.auto_backup
+            .configure(&self.state.preferences.auto_backup);
         if !self.pending.is_empty() {
             self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);
             self.completions.extend(

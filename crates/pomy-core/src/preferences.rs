@@ -1,6 +1,39 @@
 use crate::{Activity, DistractionRule};
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoBackupSettings {
+    pub enabled: bool,
+    pub directory: String,
+    pub interval_minutes: u32,
+}
+
+impl Default for AutoBackupSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            directory: String::new(),
+            interval_minutes: 1_440,
+        }
+    }
+}
+
+impl AutoBackupSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=525_600).contains(&self.interval_minutes) {
+            return Err("Backup interval must be 1–525600 minutes".into());
+        }
+        if self.enabled
+            && (self.directory.trim().is_empty()
+                || !std::path::Path::new(&self.directory).is_absolute())
+        {
+            return Err("Automatic backup folder must be an absolute path".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Theme {
     #[default]
@@ -23,6 +56,8 @@ pub struct Preferences {
     pub close_to_tray: bool,
     pub launch_at_login: bool,
     pub global_shortcut: Option<String>,
+    #[serde(default)]
+    pub auto_backup: AutoBackupSettings,
 }
 
 impl Default for Preferences {
@@ -39,6 +74,7 @@ impl Default for Preferences {
             close_to_tray: true,
             launch_at_login: false,
             global_shortcut: None,
+            auto_backup: AutoBackupSettings::default(),
         }
     }
 }
@@ -48,6 +84,7 @@ impl Preferences {
         if !(1..=60).contains(&self.idle_minutes) {
             return Err("Idle threshold must be 1–60 minutes".into());
         }
+        self.auto_backup.validate()?;
         for rule in &self.distraction_rules {
             rule.validate()?;
         }
