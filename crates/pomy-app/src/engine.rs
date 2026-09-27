@@ -69,6 +69,7 @@ pub enum Command {
     Preferences(pomy_core::Preferences),
     SaveDailyLog {
         date: String,
+        edit_id: Option<Uuid>,
         markdown: String,
     },
     SaveSettings {
@@ -93,6 +94,7 @@ pub struct Snapshot {
     pub error: Option<String>,
     pub notice: Option<String>,
     pub capabilities: Capabilities,
+    pub saved_log_edit: Option<Uuid>,
 }
 
 pub struct Engine {
@@ -100,6 +102,8 @@ pub struct Engine {
     history: Arc<Vec<Session>>,
     store: Store,
     pending: Vec<Session>,
+    pending_log_edit: Option<Uuid>,
+    saved_log_edit: Option<Uuid>,
     error: Option<String>,
     notice: Option<String>,
     last_checkpoint_ms: u64,
@@ -123,6 +127,8 @@ impl Engine {
             history,
             store,
             pending: Vec::new(),
+            pending_log_edit: None,
+            saved_log_edit: None,
             error: None,
             notice: None,
             last_checkpoint_ms: 0,
@@ -139,6 +145,7 @@ impl Engine {
             error: self.error.clone(),
             notice: self.notice.clone(),
             capabilities: self.capabilities.clone(),
+            saved_log_edit: self.saved_log_edit,
         }
     }
     pub fn dispatch(&mut self, command: Command, now: Stamp) -> Result<(), String> {
@@ -294,7 +301,11 @@ impl Engine {
                     .observe(Activity::Unknown("Preferences changed".into()), now);
                 self.state = candidate;
             }
-            Command::SaveDailyLog { date, markdown } => {
+            Command::SaveDailyLog {
+                date,
+                edit_id,
+                markdown,
+            } => {
                 let mut candidate = self.state.clone();
                 candidate.daily_logs.insert(date.clone(), markdown.clone());
                 candidate.validate()?;
@@ -302,6 +313,9 @@ impl Engine {
                     candidate.daily_logs.remove(&date);
                 }
                 self.state = candidate;
+                if edit_id.is_some() {
+                    self.pending_log_edit = edit_id;
+                }
             }
             Command::SaveSettings {
                 preferences,
@@ -406,6 +420,9 @@ impl Engine {
             self.state.timer.pause(now, PauseReason::StorageError);
             self.error = Some(error.to_string());
             return Err(error.to_string());
+        }
+        if let Some(edit_id) = self.pending_log_edit.take() {
+            self.saved_log_edit = Some(edit_id);
         }
         if !self.pending.is_empty() {
             self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);

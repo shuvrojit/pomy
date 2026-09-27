@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32, RichText, Vec2};
 use pomy_core::{Mode, Phase, Theme};
 mod boards;
 mod history;
+mod logger;
 mod navigation;
 mod settings;
 mod task_editor;
@@ -16,6 +17,7 @@ pub enum Page {
     Timer,
     Boards,
     History,
+    Logger,
     Settings,
 }
 
@@ -42,6 +44,7 @@ pub struct UiState {
     saved_schedule: Option<pomy_core::TimerSettings>,
     desktop_details_open: bool,
     history: history::HistoryView,
+    logger: logger::LogView,
     confirmation: Option<(String, Command)>,
     search: String,
     column_name: String,
@@ -50,6 +53,14 @@ pub struct UiState {
 }
 
 impl UiState {
+    /// Continue saving drafts when the desktop window is hidden. Before quitting,
+    /// the host drains these commands using acknowledged runtime requests.
+    pub fn save_pending_logs(&mut self, snapshot: &Snapshot) -> Vec<Command> {
+        let mut commands = Vec::new();
+        self.logger.flush(snapshot, &mut commands);
+        commands
+    }
+
     /// Consume an explicit exit request for the desktop host to pause and save.
     pub fn take_quit_request(&mut self) -> bool {
         std::mem::take(&mut self.quit_requested)
@@ -62,6 +73,7 @@ impl UiState {
     }
     pub fn show(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) -> Vec<Command> {
         let mut commands = Vec::new();
+        self.logger.flush(snapshot, &mut commands);
         ui.ctx().set_theme(match snapshot.state.preferences.theme {
             Theme::System => egui::ThemePreference::System,
             Theme::Light => egui::ThemePreference::Light,
@@ -94,15 +106,23 @@ impl UiState {
                 }
                 if self.page == Page::Settings {
                     self.settings(ui, snapshot, &mut commands);
+                } else if self.page == Page::Logger {
+                    if let Some(id) = self.logger.show(ui, snapshot)
+                        && let Some(task) = snapshot.state.boards.task(id)
+                    {
+                        self.editor = Some(task_editor::TaskEditor::new(task));
+                    }
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.page {
                         Page::Timer => self.timer(ui, snapshot, &mut commands),
                         Page::Boards => self.boards(ui, snapshot, &mut commands),
                         Page::History => self.history.show(ui, snapshot, &mut commands),
+                        Page::Logger => unreachable!(),
                         Page::Settings => unreachable!(),
                     });
                 }
             });
+        self.logger.flush(snapshot, &mut commands);
         self.board_composer(ui, &mut commands);
         if let Some(editor) = &mut self.editor
             && editor.show(ui.ctx(), snapshot, &mut commands)

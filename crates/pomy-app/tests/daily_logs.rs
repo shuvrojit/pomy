@@ -18,6 +18,7 @@ fn daily_log_text_persists_by_date_after_reopen() {
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: "# Today\n\nKeep **all** formatting.  \n".into(),
             },
             now(),
@@ -44,6 +45,7 @@ fn saving_an_existing_date_updates_only_that_day_and_empty_text_clears_it() {
             .dispatch(
                 Command::SaveDailyLog {
                     date: date.into(),
+                    edit_id: None,
                     markdown: markdown.into(),
                 },
                 now(),
@@ -54,6 +56,7 @@ fn saving_an_existing_date_updates_only_that_day_and_empty_text_clears_it() {
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: "Updated".into(),
             },
             now(),
@@ -63,6 +66,7 @@ fn saving_an_existing_date_updates_only_that_day_and_empty_text_clears_it() {
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: String::new(),
             },
             now(),
@@ -84,6 +88,7 @@ fn daily_log_dates_must_be_valid_canonical_calendar_dates_without_mutating_on_er
             .dispatch(
                 Command::SaveDailyLog {
                     date: date.into(),
+                    edit_id: None,
                     markdown: date.into(),
                 },
                 now(),
@@ -106,6 +111,7 @@ fn daily_log_dates_must_be_valid_canonical_calendar_dates_without_mutating_on_er
                 .dispatch(
                     Command::SaveDailyLog {
                         date: date.into(),
+                        edit_id: None,
                         markdown: "must not be saved".into(),
                     },
                     now(),
@@ -119,6 +125,7 @@ fn daily_log_dates_must_be_valid_canonical_calendar_dates_without_mutating_on_er
                 .dispatch(
                     Command::SaveDailyLog {
                         date: date.into(),
+                        edit_id: None,
                         markdown: String::new(),
                     },
                     now(),
@@ -140,6 +147,7 @@ fn exported_backup_contains_daily_logs_and_restore_recovers_them() {
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: "A saved note".into(),
             },
             now(),
@@ -190,6 +198,7 @@ fn database_and_backup_payloads_without_daily_logs_load_with_an_empty_collection
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: "Current note".into(),
             },
             now(),
@@ -222,6 +231,7 @@ fn deleting_history_preserves_daily_logs_while_delete_all_clears_them() {
         .dispatch(
             Command::SaveDailyLog {
                 date: "2026-09-27".into(),
+                edit_id: None,
                 markdown: "Keep this note".into(),
             },
             now(),
@@ -249,6 +259,8 @@ fn retry_save_keeps_a_daily_log_after_a_storage_failure() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");
     let mut engine = Engine::open(&path).unwrap();
+    let edit_id = uuid::Uuid::new_v4();
+    assert_eq!(engine.snapshot().saved_log_edit, None);
     let fixture = rusqlite::Connection::open(&path).unwrap();
     fixture
         .execute_batch("CREATE TRIGGER refuse_daily_log BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'fixture daily log failure'); END;")
@@ -258,6 +270,7 @@ fn retry_save_keeps_a_daily_log_after_a_storage_failure() {
             .dispatch(
                 Command::SaveDailyLog {
                     date: "2026-09-27".into(),
+                    edit_id: Some(edit_id),
                     markdown: "Retain through retry".into(),
                 },
                 now(),
@@ -265,6 +278,7 @@ fn retry_save_keeps_a_daily_log_after_a_storage_failure() {
             .is_err()
     );
     assert!(engine.snapshot().error.is_some());
+    assert_eq!(engine.snapshot().saved_log_edit, None);
 
     drop(fixture);
     rusqlite::Connection::open(&path)
@@ -272,6 +286,11 @@ fn retry_save_keeps_a_daily_log_after_a_storage_failure() {
         .execute_batch("DROP TRIGGER refuse_daily_log;")
         .unwrap();
     engine.dispatch(Command::RetrySave, now()).unwrap();
+    assert_eq!(engine.snapshot().saved_log_edit, Some(edit_id));
+    engine
+        .dispatch(Command::AddBoard("Unrelated save".into()), now())
+        .unwrap();
+    assert_eq!(engine.snapshot().saved_log_edit, Some(edit_id));
     drop(engine);
     assert_eq!(
         Engine::open(&path).unwrap().snapshot().state.daily_logs["2026-09-27"],

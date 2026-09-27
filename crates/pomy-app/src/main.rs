@@ -185,6 +185,11 @@ impl eframe::App for WindowApp {
 
 impl DesktopApp {
     fn poll(&mut self) {
+        for command in self.view.save_pending_logs(&self.runtime.snapshot()) {
+            if let Err(error) = self.runtime.send(command) {
+                self.error = Some(error);
+            }
+        }
         self.desktop.update(&self.runtime.snapshot());
         for action in self.desktop.poll() {
             if let Some(command) = action.command()
@@ -226,7 +231,20 @@ impl DesktopApp {
     }
 
     fn request_quit(&mut self) {
-        match self.runtime.request(Command::Pause) {
+        let saved = (|| {
+            // A synchronous request also waits for earlier queued log saves.
+            let mut snapshot = self.runtime.request(Command::Pause)?;
+            loop {
+                let commands = self.view.save_pending_logs(&snapshot);
+                if commands.is_empty() {
+                    return Ok::<(), String>(());
+                }
+                for command in commands {
+                    snapshot = self.runtime.request(command)?;
+                }
+            }
+        })();
+        match saved {
             Ok(_) => self.quit = true,
             Err(error) => {
                 self.error = Some(error);

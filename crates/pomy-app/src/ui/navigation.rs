@@ -103,6 +103,7 @@ impl UiState {
                             (Page::Timer, "Timer", Icon::Timer),
                             (Page::Boards, "Boards", Icon::Boards),
                             (Page::History, "History", Icon::History),
+                            (Page::Logger, "Logger", Icon::Logger),
                             (Page::Settings, "Settings", Icon::Settings),
                         ] {
                             if page == Page::Settings {
@@ -133,9 +134,10 @@ impl UiState {
                                 self.schedule = None;
                             }
                         }
-                        let footer_height = if collapsed { 91.0 } else { 163.0 };
+                        let compact_footer = collapsed || ui.available_height() < 195.0;
+                        let footer_height = if compact_footer { 91.0 } else { 163.0 };
                         ui.add_space((ui.available_height() - footer_height).max(16.0));
-                        if new_board(ui, collapsed, &palette).clicked() {
+                        if new_board(ui, compact_footer, &palette).clicked() {
                             self.open_board_composer();
                         }
                         ui.add_space(12.0);
@@ -390,6 +392,7 @@ enum Icon {
     Timer,
     Boards,
     History,
+    Logger,
     Settings,
     Sun,
     Moon,
@@ -431,6 +434,17 @@ impl Icon {
                 for (y, knob) in [(-5.0, -2.0), (0.0, 3.0), (5.0, -1.0)] {
                     painter.line_segment([point(-7.0, y), point(7.0, y)], stroke);
                     painter.circle_filled(point(knob, y), 2.5, color);
+                }
+            }
+            Self::Logger => {
+                painter.rect_stroke(
+                    Rect::from_center_size(center, vec2(13.0, 16.0)),
+                    2,
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                for y in [-4.0, 0.0, 4.0] {
+                    painter.line_segment([point(-3.5, y), point(3.5, y)], stroke);
                 }
             }
             Self::Sun => {
