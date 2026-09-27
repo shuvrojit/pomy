@@ -12,4 +12,4 @@ mod desktop;
 #[cfg(target_os = "linux")]
 pub use desktop::install_login_entry;
 pub use desktop::portal_shortcut_trigger;
-pub use desktop::{DesktopAction, DesktopControls, DesktopStatus, icon_rgba};
+pub use desktop::{DesktopAction, DesktopControls, DesktopStatus, icon_rgba, tray_icon_rgba};

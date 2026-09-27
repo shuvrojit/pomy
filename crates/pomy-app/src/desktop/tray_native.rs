@@ -79,14 +79,26 @@ impl NativeTray {
             status,
         }
     }
-    pub(super) fn update(&mut self, model: TrayModel) {
+    pub(super) fn update(&mut self, model: TrayModel) -> bool {
         self.toggle.set_text(model.toggle);
         self.finish.set_enabled(model.can_finish);
-        if let Some(icon) = &self.icon
-            && let Err(error) = icon.set_tooltip(Some(&model.title))
-            && let Ok(mut status) = self.status.lock()
-        {
-            status.tray = Capability::Error(error.to_string());
+        let Some(icon) = &self.icon else {
+            return true;
+        };
+        let result = (|| -> Result<(), String> {
+            let frame = tray_icon::Icon::from_rgba(model.icon, 32, 32)
+                .map_err(|error| error.to_string())?;
+            icon.set_icon(Some(frame))
+                .map_err(|error| error.to_string())?;
+            icon.set_tooltip(Some(&model.title))
+                .map_err(|error| error.to_string())
+        })();
+        if let Ok(mut status) = self.status.lock() {
+            status.tray = match &result {
+                Ok(()) => Capability::Available,
+                Err(error) => Capability::Error(error.clone()),
+            };
         }
+        result.is_ok()
     }
 }

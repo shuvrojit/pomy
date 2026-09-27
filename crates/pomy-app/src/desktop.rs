@@ -4,7 +4,9 @@ use pomy_platform::Capability;
 use std::sync::{Arc, Mutex, mpsc};
 mod autostart;
 mod shortcuts;
+mod timer_icon;
 pub use shortcuts::portal_shortcut_trigger;
+pub use timer_icon::tray_icon_rgba;
 #[cfg(target_os = "linux")]
 mod portal;
 #[cfg(target_os = "linux")]
@@ -58,6 +60,7 @@ struct TrayModel {
     title: String,
     toggle: &'static str,
     can_finish: bool,
+    icon: Vec<u8>,
 }
 
 pub struct DesktopControls {
@@ -123,16 +126,19 @@ impl DesktopControls {
             timer.phase()
         );
         if title != self.last_title {
-            self.last_title.clone_from(&title);
-            self.tray.update(TrayModel {
-                title,
+            let accepted = self.tray.update(TrayModel {
+                title: title.clone(),
                 toggle: if timer.phase() == Phase::Running {
                     "Pause"
                 } else {
                     "Start / resume"
                 },
                 can_finish: matches!(timer.phase(), Phase::Running | Phase::Paused),
+                icon: tray_icon_rgba(timer, 32),
             });
+            if accepted {
+                self.last_title = title;
+            }
         }
     }
 }

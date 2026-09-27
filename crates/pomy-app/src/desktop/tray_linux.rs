@@ -22,6 +22,7 @@ impl NativeTray {
                         title: "Pomy".into(),
                         toggle: "Start / resume",
                         can_finish: false,
+                        icon: icon_rgba(32),
                     },
                     action,
                     status: worker_status.clone(),
@@ -31,7 +32,11 @@ impl NativeTray {
                         if let Ok(mut state) = worker_status.lock() {
                             state.tray = Capability::Available;
                         }
-                        while let Ok(model) = receiver.recv() {
+                        while let Ok(mut model) = receiver.recv() {
+                            // Publish the newest countdown after a slow tray-host response.
+                            while let Ok(latest) = receiver.try_recv() {
+                                model = latest;
+                            }
                             handle.update(|tray| tray.model = model);
                         }
                         handle.shutdown().wait();
@@ -51,8 +56,9 @@ impl NativeTray {
         }
         Self { updates }
     }
-    pub(super) fn update(&mut self, model: TrayModel) {
-        let _ = self.updates.try_send(model);
+    pub(super) fn update(&mut self, model: TrayModel) -> bool {
+        // A full queue must be retried, including when the final state is paused.
+        self.updates.try_send(model).is_ok()
     }
 }
 impl ksni::Tray for Tray {
@@ -66,7 +72,7 @@ impl ksni::Tray for Tray {
         (self.action)(DesktopAction::ToggleWindow);
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let mut bytes = icon_rgba(32);
+        let mut bytes = self.model.icon.clone();
         for pixel in bytes.chunks_exact_mut(4) {
             pixel.rotate_right(1);
         }
