@@ -61,7 +61,7 @@ pomy_wait_windows 1
 kill -0 "$pomy_background_pid"
 # Quit through Settings, so desktops without a tray have a visible exit action.
 swaymsg output HEADLESS-1 mode 760x560 > /dev/null
-wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
+wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Return -s 1000
 wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750
 grim artifacts/background-settings.png
 wtype -s 750 -k Return -s 1000

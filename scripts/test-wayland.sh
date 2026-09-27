@@ -35,6 +35,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     fi
     if [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ] || [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=90
+        if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=120; fi
         cargo build -p pomy --example background_probe --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
@@ -44,6 +45,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
+    if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
@@ -194,8 +198,8 @@ while True:
         wtype -s 500 -k Escape -s 1000
         wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
-        # Settings is the fifth route after Timer, Boards, History, and Logger.
-        wtype -s 1000 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 1000 -k Return -s 1000
+        # Settings is the sixth route after Timer, Boards, History, Logger, and Notes.
+        wtype -s 1000 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 1000 -k Return -s 1000
         # Drag the Settings scroll bar to Data and backups. The pointer helper
         # is guarded to this run's disposable Wayland compositor.
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1252 250 1252 700 artifacts/settings-auto-backup-dark.png
@@ -235,7 +239,7 @@ while True:
         # Headless seats have no pointer device, so navigate accessible buttons by Tab.
         wtype -s 1000 -k Tab -s 1000
         pomy_previous=timer
-        for pomy_page in boards history logger settings; do
+        for pomy_page in boards history logger notes settings; do
             wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
             sleep 0.5
             grim "artifacts/$pomy_page.png"

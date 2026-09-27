@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import uuid
 
 from gi.repository import Gio, GLib
 
@@ -41,6 +42,20 @@ def wait_windows(expected):
 def probe():
     return json.loads(subprocess.check_output([
         "target/desktop/debug/examples/background_probe", str(data / "pomy.db")], text=True))
+
+
+def contains_note(notes, text):
+    return any(note["markdown"] == text for note in notes.values())
+
+
+def click(x, y, artifact):
+    environment = os.environ.copy()
+    environment["POMY_PRIVATE_POINTER"] = "1"
+    subprocess.run(
+        ["target/desktop/debug/examples/drag_pointer", str(x), str(y), str(x), str(y), artifact],
+        check=True,
+        env=environment,
+    )
 
 
 for _ in range(40):
@@ -93,6 +108,53 @@ menu("Show Pomy")
 wait_windows(1)
 activate()
 wait_windows(0)
+note_marker = f"Tray quick note {uuid.uuid4()}"
+note_first, note_second = note_marker[:-12], note_marker[-12:]
+menu("Quick note")
+wait_windows(1)
+time.sleep(1.5)
+subprocess.run(["wtype", "-s", "1000", note_first, "-s", "1000"], check=True)
+time.sleep(0.5)
+# Reopening the tray action during composition must preserve the current draft.
+menu("Quick note")
+wait_windows(1)
+time.sleep(1.5)
+subprocess.run(["wtype", "-s", "1000", note_second, "-s", "1000"], check=True)
+for _ in range(40):
+    if contains_note(probe().get("quick_notes", {}), note_marker):
+        break
+    time.sleep(0.25)
+else:
+    raise AssertionError("Tray Quick note draft was not saved as a separate quick note")
+activate()
+wait_windows(0)
+time.sleep(2)
+after_note = probe()
+assert after_note["phase"] == "Running", "Quick note must leave the focus timer running"
+assert after_note["session"] == before["session"], "Quick note must preserve the active session"
+assert contains_note(after_note.get("quick_notes", {}), note_marker), "Quick note must persist while hidden"
+menu("Quick note")
+wait_windows(1)
+subprocess.run(["grim", "artifacts/tray-quick-note.png"], check=True)
+sway = ["swaymsg", "output", "HEADLESS-1", "mode"]
+subprocess.run(sway + ["760x560"], check=True, capture_output=True)
+time.sleep(1)
+subprocess.run(["grim", "artifacts/tray-quick-note-narrow.png"], check=True)
+subprocess.run(sway + ["1280x900"], check=True, capture_output=True)
+time.sleep(1)
+subprocess.run(["wtype", "-k", "Escape", "-s", "1000"], check=True)
+time.sleep(1)
+menu("Settings")
+wait_windows(1)
+click(100, 329, "artifacts/tray-notes-click.png")
+subprocess.run(["grim", "artifacts/tray-notes-list.png"], check=True)
+click(75, 858, "artifacts/tray-notes-light-click.png")
+menu("Quick note")
+wait_windows(1)
+time.sleep(1)
+subprocess.run(["grim", "artifacts/tray-quick-note-light.png"], check=True)
+subprocess.run(["wtype", "-k", "Escape", "-s", "1000"], check=True)
+time.sleep(1)
 menu("Settings")
 wait_windows(1)
 # A normal window close must also leave the next tray activation ready to show.
@@ -115,4 +177,4 @@ else:
 assert windows() == 0
 after = probe()
 assert after["phase"] == "Paused" and after["session"] == before["session"]
-print("Tray show/hide cycles, reopening after close, continued focus, Show/Settings, and background Quit verified")
+print("Tray show/hide, Quick note focus/draft/persistence, Notes/light views, continued focus, Settings, and background Quit verified")

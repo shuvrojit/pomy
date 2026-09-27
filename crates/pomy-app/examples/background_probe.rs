@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "phase": format!("{:?}", state.timer.phase()),
             "session": state.timer.session().map(|s| s.id),
             "duration_ms": state.timer.session().map(|s| s.duration_ms).unwrap_or(0),
+            "quick_notes": state.quick_notes,
         })
     );
     Ok(())

@@ -159,6 +159,15 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   including completed and archived work. Selecting a result inserts a Markdown
   task link; click it in Preview to edit that task. Links follow task renames;
   missing tasks show as unavailable. Clear all text to remove an entry.
+- **Quick notes:** choose **Notes → Quick note**, or **Quick note** in the tray menu,
+  to open a focused text editor. Notes are a separate collection from daily logs;
+  write plain text or Markdown and find them later in **Notes**. Text saves
+  automatically on this device, including when Pomy runs in the background.
+  **Done**, **×**, and **Esc** close the editor while keeping your note.
+  Opening Quick note from the tray again returns to the current note if its
+  editor is still open. Search any part of a note, select its first-line title
+  to edit, or use **Delete** with confirmation. Failed saves keep your latest
+  text and offer **Retry note save**.
 - **Desktop:** tray menu, completion notification and sound, opt-in launch at login,
   and an optional global start/pause shortcut. Click the tray icon to toggle the
   window between visible and background; the timer keeps running. Right-click opens
@@ -172,8 +181,8 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   in Settings and save the change.
 - **Data:** JSON backup and validated transactional restore, CSV export of a filtered
   view, history deletion, and full reset. Restore creates a separate backup of the
-  previous data. Daily logs are included in JSON backups. Deleting session history
-  keeps your logs; deleting all data clears them. Finish or discard the active timer
+  previous data. Daily logs and quick notes are included in JSON backups. Deleting session history
+  keeps your logs and notes; deleting all data clears them. Finish or discard the active timer
   before restore or deletion.
 
 ### Automatic backups
@@ -189,7 +198,7 @@ Pomy is closed or the computer is asleep, it makes one catch-up backup when it
 can run again. Settings shows the last backup, the next scheduled backup, and
 any folder errors. Failed backups retry automatically without pausing your timer.
 
-Each timestamped JSON file contains sessions, boards, tasks, daily logs, and
+Each timestamped JSON file contains sessions, boards, tasks, daily logs, quick notes, and
 preferences, and can be opened with **Restore JSON backup**. Earlier backups
 are kept. Disabling automatic backups stops future scheduled exports and keeps
 files already written.
@@ -378,8 +387,11 @@ POMY_UI_SMOKE=1 POMY_TRAY_SMOKE=1 POMY_BINARY=target/release-build/release/pomy 
 ```
 
 This runs a private tray host and uses the native tray protocol to hide/show Pomy
-repeatedly, check that focus keeps counting, open Settings, and quit from the background.
-It uses disposable records and writes `artifacts/tray-settings.png`.
+repeatedly, check that focus keeps counting, compose and reopen a quick note,
+open Settings, and quit from the background. It verifies the note's persisted
+text using disposable records and writes `artifacts/tray-settings.png`,
+`tray-quick-note.png`, `tray-quick-note-narrow.png`, `tray-notes-list.png`, and
+`tray-quick-note-light.png`.
 
 ## Packages
 
