@@ -12,6 +12,7 @@ Logger calendar navigation, date selection, and compact layout validated on 2026
 Separate quick-note storage, autosave, and tray access validated on 2026-09-27.
 Board creation layout, name validation, and save recovery validated on 2026-09-27.
 Note and daily-log clipboard controls validated on 2026-09-27.
+Board and column option menus and naming dialogs validated on 2026-09-27.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -20,12 +21,13 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 135 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 141 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Board creation dialog in private Sway (debug build) | Dark/light and 760×560 layouts inspected; initial focus and Enter create one board with Todo, In Progress, and Done; existing fixture boards and tasks remain intact |
+| Board and column menus in private Sway (debug build) | Both popups inspected in dark/light and 760×560 layouts; full-width actions, section spacing, protected-column explanation, and disabled states remain visible; clean keyboard exit passed |
 | Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
 | Task editor in private Sway (debug build) | Dark/light editors, rendered Markdown preview, and 760×560 layout inspected; initial title focus, keyboard editing and save, and durable title/description/estimate verified with disposable data |
 | Daily logger in private Sway (debug build) | Today edited and persisted after Quit; previous-day Markdown and task mention preserved; dark/light previews and populated 760×560 editor inspected |
@@ -145,6 +147,18 @@ the dialog. Missing close/validation controls, premature dismissal on failed sav
 and a stranded creation request were observed failing before their fixes passed.
 Native captures are in `artifacts/board-composer-{dark,light,narrow}.png`; the fixture
 reopens the engine after Quit to verify the new board and its three default columns.
+
+Board and column options add six GUI checks at the same public UI/Engine boundary.
+Rename dialogs focus the current name and reopen with its saved value; blank names
+stay in the dialog with an explanation; column renaming preserves its role; adding
+a column creates one custom stage. Failed board/column naming writes retain the
+draft until retry succeeds. Menu actions add tasks to the selected column, reorder
+columns, archive boards, and only remove empty custom columns. Archived tasks also
+prevent removal. All menu actions and rename controls fit 760×560 in both themes.
+Missing naming dialogs, the absent per-column Add task action/removal explanation,
+and premature dismissal on failed naming writes were observed failing before fixes.
+Native captures are `artifacts/options-board-{dark,light,narrow}.png` and
+`options-column-{dark,light,narrow}.png`, produced with disposable fixture data.
 
 The drag refresh adds four GUI checks using pointer events and real temporary SQLite:
 dragging from the card body into an empty lane saves only on release; dropping below

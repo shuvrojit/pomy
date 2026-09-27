@@ -44,6 +44,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=90; fi
     if [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
+    if [ "${POMY_BOARD_OPTIONS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ]; then
         pomy_smoke_seconds=65
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
@@ -56,6 +57,9 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
+    if [ "${POMY_BOARD_OPTIONS_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
@@ -75,7 +79,7 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example logger_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example auto_backup_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
-    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ]; then
+    elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_DRAG_SMOKE:-0}" = 1 ] || [ "${POMY_EDITOR_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_COMPOSER_SMOKE:-0}" = 1 ] || [ "${POMY_BOARD_OPTIONS_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example board_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
     fi
     "${POMY_BINARY:-target/desktop/debug/pomy}" --data-dir "$pomy_run/data" --smoke-seconds "$pomy_smoke_seconds" > "$pomy_run/app.log" 2>&1 &
@@ -115,6 +119,38 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         grim artifacts/board-composer-narrow.png
         # The name field receives focus on open; Enter creates the board.
         wtype -s 500 'Native board' -s 500 -k Return -s 1000 -M ctrl -k q -m ctrl -s 1000
+    elif [ "${POMY_BOARD_OPTIONS_SMOKE:-0}" = 1 ]; then
+        # Use the disposable pointer helper for popup captures. Coordinates
+        # are kept here beside the screenshots so they can be updated with UI geometry.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1178 192 1178 192 artifacts/options-board-dark-click.png
+        sleep 1
+        grim artifacts/options-board-dark.png
+        wtype -s 500 -k Escape -s 500
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 350 291 350 291 artifacts/options-column-dark-click.png
+        sleep 1
+        grim artifacts/options-column-dark.png
+        wtype -s 500 -k Escape -s 500
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/options-light-theme-click.png
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1178 192 1178 192 artifacts/options-board-light-click.png
+        sleep 1
+        grim artifacts/options-board-light.png
+        wtype -s 500 -k Escape -s 500
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 350 291 350 291 artifacts/options-column-light-click.png
+        sleep 1
+        grim artifacts/options-column-light.png
+        wtype -s 500 -k Escape -s 500
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1044 309 1044 309 artifacts/options-board-narrow-click.png
+        sleep 1
+        grim artifacts/options-board-narrow.png
+        wtype -s 500 -k Escape -s 500
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 589 467 589 467 artifacts/options-column-narrow-click.png
+        sleep 1
+        grim artifacts/options-column-narrow.png
+        wtype -s 500 -k Escape -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then
         # Open Boards from the keyboard, then use the private pointer for the
         # first card's Edit action. The modal owns focus after this click.

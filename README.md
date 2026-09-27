@@ -120,8 +120,13 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   or restore tasks and boards. One task receives focus time. Changing tasks splits the
   recorded interval; completing or archiving the selected task continues unassigned.
   Search results identify their board and column; clearing search returns to the
-  selected board. The **…** menus hold board, column, and task options; **Archived**
-  holds restoration controls. Drag a card by its grip, title, or body to move it.
+  selected board. **Board options** holds Rename, Add column, and Archive actions;
+  each column's **…** menu offers Add task, Rename, Move left/right, and Remove.
+  Naming actions open focused dialogs: **Enter** saves, **Escape** cancels, and failed
+  writes keep the name available with **Retry name save**. Default columns cannot be
+  removed; custom columns must have no tasks, including archived tasks. Disabled
+  actions explain their limits. Task options stay in each card's **…** menu, and
+  **Archived** holds restoration controls. Drag a card by its grip, title, or body to move it.
   A floating preview follows the pointer, and a blue line shows placement before
   or after another card. Drop in an empty column or its open space to append.
   Changes save on release; press **Esc** or drop outside the columns to cancel.
@@ -305,6 +310,15 @@ POMY_UI_SMOKE=1 POMY_BOARD_COMPOSER_SMOKE=1 POMY_BINARY=target/release-build/rel
 This captures `artifacts/board-composer-dark.png`, `board-composer-light.png`, and
 `board-composer-narrow.png`, creates a board with the keyboard, and verifies its
 three default columns after exiting. Existing fixture boards and tasks stay intact.
+
+To inspect board and column menus in both themes and at 760×560:
+
+```sh
+POMY_UI_SMOKE=1 POMY_BOARD_OPTIONS_SMOKE=1 POMY_BINARY=target/release-build/release/pomy dbus-run-session -- sh scripts/test-wayland.sh
+```
+
+This captures `artifacts/options-board-{dark,light,narrow}.png` and
+`options-column-{dark,light,narrow}.png` using the disposable board fixture.
 
 To check actual pointer dragging between columns and reordering within a column:
 
