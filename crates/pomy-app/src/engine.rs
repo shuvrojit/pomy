@@ -73,6 +73,12 @@ pub enum Command {
         edit_id: Option<Uuid>,
         markdown: String,
     },
+    SaveQuickNote {
+        id: Uuid,
+        markdown: String,
+        edit_id: Option<Uuid>,
+    },
+    DeleteQuickNote(Uuid),
     SaveSettings {
         preferences: pomy_core::Preferences,
         schedule: Option<TimerSettings>,
@@ -96,6 +102,7 @@ pub struct Snapshot {
     pub notice: Option<String>,
     pub capabilities: Capabilities,
     pub saved_log_edit: Option<Uuid>,
+    pub saved_note_edit: Option<Uuid>,
     pub auto_backup: AutoBackupStatus,
 }
 
@@ -114,6 +121,8 @@ pub struct Engine {
     pending: Vec<Session>,
     pending_log_edit: Option<Uuid>,
     saved_log_edit: Option<Uuid>,
+    pending_note_edit: Option<Uuid>,
+    saved_note_edit: Option<Uuid>,
     error: Option<String>,
     notice: Option<String>,
     last_checkpoint_ms: u64,
@@ -142,6 +151,8 @@ impl Engine {
             pending: Vec::new(),
             pending_log_edit: None,
             saved_log_edit: None,
+            pending_note_edit: None,
+            saved_note_edit: None,
             error: None,
             notice: None,
             last_checkpoint_ms: 0,
@@ -160,6 +171,7 @@ impl Engine {
             notice: self.notice.clone(),
             capabilities: self.capabilities.clone(),
             saved_log_edit: self.saved_log_edit,
+            saved_note_edit: self.saved_note_edit,
             auto_backup: self
                 .auto_backup
                 .status(self.state.preferences.auto_backup.interval_minutes),
@@ -334,6 +346,36 @@ impl Engine {
                     self.pending_log_edit = edit_id;
                 }
             }
+            Command::SaveQuickNote {
+                id,
+                markdown,
+                edit_id,
+            } => {
+                if id.is_nil() {
+                    return Err("Quick note ID cannot be nil".into());
+                }
+                let mut candidate = self.state.clone();
+                let previous = candidate.quick_notes.get(&id);
+                let created_at_ms = previous.map_or(now.unix_ms, |note| note.created_at_ms);
+                let updated_at_ms =
+                    previous.map_or(now.unix_ms, |note| note.updated_at_ms.max(now.unix_ms));
+                candidate.quick_notes.insert(
+                    id,
+                    pomy_core::QuickNote {
+                        markdown,
+                        created_at_ms,
+                        updated_at_ms,
+                    },
+                );
+                candidate.validate()?;
+                self.state = candidate;
+                if edit_id.is_some() {
+                    self.pending_note_edit = edit_id;
+                }
+            }
+            Command::DeleteQuickNote(id) => {
+                self.state.quick_notes.remove(&id);
+            }
             Command::SaveSettings {
                 preferences,
                 schedule,
@@ -451,6 +493,9 @@ impl Engine {
         }
         if let Some(edit_id) = self.pending_log_edit.take() {
             self.saved_log_edit = Some(edit_id);
+        }
+        if let Some(edit_id) = self.pending_note_edit.take() {
+            self.saved_note_edit = Some(edit_id);
         }
         self.auto_backup
             .configure(&self.state.preferences.auto_backup);

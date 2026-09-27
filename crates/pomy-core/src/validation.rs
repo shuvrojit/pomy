@@ -8,6 +8,16 @@ impl AppState {
         for date in self.daily_logs.keys() {
             validate_daily_log_date(date)?;
         }
+        for (id, note) in &self.quick_notes {
+            if id.is_nil() {
+                return Err("Quick note ID cannot be nil".into());
+            }
+            valid_time(note.created_at_ms)?;
+            valid_time(note.updated_at_ms)?;
+            if note.updated_at_ms < note.created_at_ms {
+                return Err("Quick note update time precedes its creation time".into());
+            }
+        }
         self.timer.validate_shape()?;
         let mut ids = HashSet::new();
         let mut placed = HashSet::new();

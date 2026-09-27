@@ -19,6 +19,15 @@ pub struct AppState {
     pub preferences: Preferences,
     #[serde(default)]
     pub daily_logs: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub quick_notes: std::collections::BTreeMap<uuid::Uuid, QuickNote>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct QuickNote {
+    pub markdown: String,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
 }
 
 impl Default for AppState {
@@ -28,6 +37,7 @@ impl Default for AppState {
             timer: Timer::new(TimerSettings::default()),
             preferences: Preferences::default(),
             daily_logs: std::collections::BTreeMap::new(),
+            quick_notes: std::collections::BTreeMap::new(),
         }
     }
 }
