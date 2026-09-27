@@ -204,6 +204,10 @@ impl DesktopApp {
                     }
                     self.request_window(WindowRequest::Show);
                 }
+                DesktopAction::QuickNote => {
+                    self.view.open_quick_note();
+                    self.request_window(WindowRequest::Show);
+                }
                 DesktopAction::ToggleWindow => self.request_window(if self.hidden {
                     WindowRequest::Show
                 } else {

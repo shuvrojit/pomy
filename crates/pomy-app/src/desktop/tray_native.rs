@@ -14,12 +14,13 @@ impl NativeTray {
     pub(super) fn new(action: ActionSink, status: SharedStatus) -> Self {
         let menu = Menu::new();
         let show = MenuItem::with_id("pomy-show", "Show Pomy", true, None);
+        let quick_note = MenuItem::with_id("pomy-quick-note", "Quick note", true, None);
         let toggle = MenuItem::with_id("pomy-toggle", "Start / resume", true, None);
         let finish = MenuItem::with_id("pomy-finish", "Finish / skip", false, None);
         let settings = MenuItem::with_id("pomy-settings", "Settings", true, None);
         let quit = MenuItem::with_id("pomy-quit", "Quit", true, None);
         let result = (|| -> Result<TrayIcon, String> {
-            menu.append_items(&[&show, &toggle, &finish, &settings, &quit])
+            menu.append_items(&[&show, &quick_note, &toggle, &finish, &settings, &quit])
                 .map_err(|e| e.to_string())?;
             let icon =
                 tray_icon::Icon::from_rgba(icon_rgba(32), 32, 32).map_err(|e| e.to_string())?;
@@ -36,6 +37,7 @@ impl NativeTray {
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             let event = match event.id.as_ref() {
                 "pomy-show" => DesktopAction::Show,
+                "pomy-quick-note" => DesktopAction::QuickNote,
                 "pomy-toggle" => DesktopAction::Toggle,
                 "pomy-finish" => DesktopAction::Finish,
                 "pomy-settings" => DesktopAction::Settings,

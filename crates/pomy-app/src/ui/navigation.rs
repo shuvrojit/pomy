@@ -104,6 +104,7 @@ impl UiState {
                             (Page::Boards, "Boards", Icon::Boards),
                             (Page::History, "History", Icon::History),
                             (Page::Logger, "Logger", Icon::Logger),
+                            (Page::Notes, "Notes", Icon::Notes),
                             (Page::Settings, "Settings", Icon::Settings),
                         ] {
                             if page == Page::Settings {
@@ -393,6 +394,7 @@ enum Icon {
     Boards,
     History,
     Logger,
+    Notes,
     Settings,
     Sun,
     Moon,
@@ -446,6 +448,24 @@ impl Icon {
                 for y in [-4.0, 0.0, 4.0] {
                     painter.line_segment([point(-3.5, y), point(3.5, y)], stroke);
                 }
+            }
+            Self::Notes => {
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(-7.0, -7.0),
+                        point(7.0, -7.0),
+                        point(7.0, 2.0),
+                        point(2.0, 7.0),
+                        point(-7.0, 7.0),
+                        point(-7.0, -7.0),
+                    ],
+                    stroke,
+                ));
+                painter.add(egui::Shape::line(
+                    vec![point(2.0, 7.0), point(2.0, 2.0), point(7.0, 2.0)],
+                    stroke,
+                ));
+                painter.line_segment([point(-3.5, -2.5), point(3.5, -2.5)], stroke);
             }
             Self::Sun => {
                 painter.circle_stroke(center, 3.0, stroke);

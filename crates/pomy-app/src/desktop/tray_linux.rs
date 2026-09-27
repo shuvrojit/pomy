@@ -85,6 +85,7 @@ impl ksni::Tray for Tray {
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         [
             ("Show Pomy", DesktopAction::Show, true),
+            ("Quick note", DesktopAction::QuickNote, true),
             (self.model.toggle, DesktopAction::Toggle, true),
             (
                 "Finish / skip",

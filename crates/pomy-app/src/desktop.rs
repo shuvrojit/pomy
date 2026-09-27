@@ -24,6 +24,7 @@ pub enum DesktopAction {
     Toggle,
     Finish,
     Settings,
+    QuickNote,
     Quit,
     TrayLost,
     StatusChanged,

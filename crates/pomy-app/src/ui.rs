@@ -5,6 +5,7 @@ mod boards;
 mod history;
 mod logger;
 mod navigation;
+mod notes;
 mod settings;
 mod task_editor;
 mod timer;
@@ -18,6 +19,7 @@ pub enum Page {
     Boards,
     History,
     Logger,
+    Notes,
     Settings,
 }
 
@@ -46,6 +48,7 @@ pub struct UiState {
     desktop_details_open: bool,
     history: history::HistoryView,
     logger: logger::LogView,
+    notes: notes::NotesView,
     confirmation: Option<(String, Command)>,
     search: String,
     column_name: String,
@@ -54,11 +57,17 @@ pub struct UiState {
 }
 
 impl UiState {
-    /// Continue saving drafts when the desktop window is hidden. Before quitting,
+    /// Open or refocus the current quick note without replacing other page drafts.
+    pub fn open_quick_note(&mut self) {
+        self.notes.open_quick_note();
+    }
+
+    /// Continue saving journal and quick-note drafts when the window is hidden. Before quitting,
     /// the host drains these commands using acknowledged runtime requests.
     pub fn save_pending_logs(&mut self, snapshot: &Snapshot) -> Vec<Command> {
         let mut commands = Vec::new();
         self.logger.flush(snapshot, &mut commands);
+        self.notes.flush(snapshot, &mut commands);
         commands
     }
 
@@ -75,6 +84,7 @@ impl UiState {
     pub fn show(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) -> Vec<Command> {
         let mut commands = Vec::new();
         self.logger.flush(snapshot, &mut commands);
+        self.notes.flush(snapshot, &mut commands);
         ui.ctx().set_theme(match snapshot.state.preferences.theme {
             Theme::System => egui::ThemePreference::System,
             Theme::Light => egui::ThemePreference::Light,
@@ -118,44 +128,58 @@ impl UiState {
                         Page::Timer => self.timer(ui, snapshot, &mut commands),
                         Page::Boards => self.boards(ui, snapshot, &mut commands),
                         Page::History => self.history.show(ui, snapshot, &mut commands),
+                        Page::Notes => {
+                            if let Some(id) = self.notes.show_list(ui, snapshot) {
+                                self.confirmation = Some((
+                                    "Delete this quick note? This cannot be undone.".into(),
+                                    Command::DeleteQuickNote(id),
+                                ));
+                            }
+                        }
                         Page::Logger => unreachable!(),
                         Page::Settings => unreachable!(),
                     });
                 }
             });
         self.logger.flush(snapshot, &mut commands);
-        self.board_composer(ui, &mut commands);
-        if let Some(editor) = &mut self.editor
-            && editor.show(ui.ctx(), snapshot, &mut commands)
-        {
-            self.editor = None;
-        }
-        if let Some((message, action)) = &self.confirmation {
-            let mut close = false;
-            let mut confirmed = false;
-            egui::Modal::new(egui::Id::new("confirm_action")).show(ui.ctx(), |ui| {
-                ui.set_max_width(420.0);
-                ui.heading("Confirm this action");
-                ui.label(message);
-                ui.horizontal(|ui| {
-                    if ui.button("Confirm deletion").clicked() {
-                        commands.push(action.clone());
-                        confirmed = true;
-                        close = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
+        // Keep other modal drafts intact while the tray's quick composer owns
+        // keyboard input, including shortcuts handled outside egui widgets.
+        if !self.notes.is_open() {
+            self.board_composer(ui, &mut commands);
+            if let Some(editor) = &mut self.editor
+                && editor.show(ui.ctx(), snapshot, &mut commands)
+            {
+                self.editor = None;
+            }
+            if let Some((message, action)) = &self.confirmation {
+                let mut close = false;
+                let mut confirmed = false;
+                egui::Modal::new(egui::Id::new("confirm_action")).show(ui.ctx(), |ui| {
+                    ui.set_max_width(420.0);
+                    ui.heading("Confirm this action");
+                    ui.label(message);
+                    ui.horizontal(|ui| {
+                        if ui.button("Confirm deletion").clicked() {
+                            commands.push(action.clone());
+                            confirmed = true;
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
                 });
-            });
-            if close {
-                self.confirmation = None;
-                if confirmed {
-                    self.preferences = None;
-                    self.schedule = None;
+                if close {
+                    self.confirmation = None;
+                    if confirmed {
+                        self.preferences = None;
+                        self.schedule = None;
+                    }
                 }
             }
         }
+        self.notes.show_editor(ui.ctx(), snapshot, &mut commands);
+        self.notes.flush(snapshot, &mut commands);
         commands
     }
 }
