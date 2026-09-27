@@ -8,6 +8,7 @@ Task editor layout, keyboard controls, and save recovery validated on 2026-09-08
 Daily Markdown logging, task mentions, date selection, and save recovery validated
 on 2026-09-27 on the same host.
 Interval automatic backup scheduling and Settings controls validated on 2026-09-27.
+Logger calendar navigation, date selection, and compact layout validated on 2026-09-27.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -16,7 +17,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 113 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 116 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -24,6 +25,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Board dragging in private Sway (debug build) | Native virtual-pointer drags move a task between columns and reorder it; preview, source fade, destination highlight, and insertion line inspected; saved order and task count verified after exit |
 | Task editor in private Sway (debug build) | Dark/light editors, rendered Markdown preview, and 760×560 layout inspected; initial title focus, keyboard editing and save, and durable title/description/estimate verified with disposable data |
 | Daily logger in private Sway (debug build) | Today edited and persisted after Quit; previous-day Markdown and task mention preserved; dark/light previews and populated 760×560 editor inspected |
+| Logger calendar in private Sway (debug build) | Dark/light and 760×560 popups inspected; month arrows stay open, six-week grid fits, and selecting a logged day displays its existing Markdown |
 | Automatic backups in private Sway (debug build) | Enabled six-hour schedule generated a JSON backup; restore recovered project/task/preferences/daily log and its mention; folder, interval, last/next status, dark/light themes, and 760×560 layout inspected |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
@@ -80,6 +82,15 @@ followed by undo, saving without rendering another frame, and rejected saves aft
 an unrelated storage error. The delayed-save and rejected-save cases were observed
 failing before their fixes. Saves are acknowledged only after a successful commit;
 the desktop host continues saving in the background and drains drafts before Quit.
+
+The calendar refresh adds three GUI checks through the same public UI/Engine seam.
+Month browsing stays open until a date is chosen; adjacent-month dates open their
+saved entries; Today, keyboard navigation, Escape, and reopening preserve the
+expected date and draft. Accessibility descriptions identify days with logs.
+A six-week month keeps its navigation, corner dates, and Today action visible at
+760×560 in both themes, with comfortable day targets and keyboard selection.
+The closing-on-navigation bug and missing Today shortcut were observed failing
+before their fixes passed.
 
 Automatic backups add two core checks for validation and old preference payloads,
 four Engine/filesystem checks for restorable JSON, restart scheduling, a single

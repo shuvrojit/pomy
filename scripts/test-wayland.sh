@@ -131,9 +131,44 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 500 300 500 300 artifacts/logger-editor-click.png
         wtype -s 300 -M ctrl -k a -m ctrl -s 250 'Today note saved by native smoke.' -s 1200
         grim artifacts/logger-today-edited.png
+        # Open the native calendar while today's edited draft is selected. The
+        # popup sits below the Calendar toolbar button in the wide layout.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 822 114 822 114 artifacts/logger-calendar-click.png
+        sleep 0.5
+        grim artifacts/calendar-dark.png
+        # Find the nearest prior month with a six-week grid, then restore the
+        # current month so the seeded yesterday entry can be selected.
+        pomy_sixweek_steps=$(python3 -c 'import calendar,datetime; d=datetime.date.today().replace(day=1); n=0
+while True:
+    d=(d-datetime.timedelta(days=1)).replace(day=1); n+=1
+    if calendar.monthrange(d.year,d.month)[0] + calendar.monthrange(d.year,d.month)[1] > 35: print(n); break')
+        pomy_step=0
+        while [ "$pomy_step" -lt "$pomy_sixweek_steps" ]; do
+            POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 816 169 816 169 artifacts/logger-calendar-previous-month.png
+            pomy_step=$((pomy_step + 1))
+        done
+        sleep 0.5
+        grim artifacts/calendar-six-weeks.png
+        pomy_step=0
+        while [ "$pomy_step" -lt "$pomy_sixweek_steps" ]; do
+            POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1098 169 1098 169 artifacts/logger-calendar-next-month.png
+            pomy_step=$((pomy_step + 1))
+        done
+        sleep 0.5
+        grim artifacts/calendar-navigation.png
+        pomy_yesterday_previous=$(python3 -c 'import datetime; today=datetime.date.today(); print(int((today-datetime.timedelta(days=1)).month != today.month))')
+        if [ "$pomy_yesterday_previous" -eq 1 ]; then
+            POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 816 169 816 169 artifacts/logger-calendar-previous-month.png
+            sleep 0.5
+        fi
+        pomy_date_pick=$(python3 -c 'import datetime; today=datetime.date.today(); yesterday=today-datetime.timedelta(days=1); first=yesterday.replace(day=1); start=first-datetime.timedelta(days=first.weekday()); index=(yesterday-start).days; print(818+(index%7)*46,241+(index//7)*42)')
+        pomy_pick_x=${pomy_date_pick%% *}
+        pomy_pick_y=${pomy_date_pick#* }
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer "$pomy_pick_x" "$pomy_pick_y" "$pomy_pick_x" "$pomy_pick_y" artifacts/logger-calendar-yesterday.png
+        sleep 0.5
         # Select the seeded previous-day entry and show its rendered Markdown
         # and task link in Preview.
-        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 307 113 307 113 artifacts/logger-previous-click.png
+        grim artifacts/logger-previous-click.png
         sleep 0.5
         grim artifacts/logger-previous-write.png
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 375 213 375 213 artifacts/logger-preview-click.png
@@ -143,11 +178,20 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/logger-light-click.png
         sleep 1
         grim artifacts/logger-markdown-preview-light.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 822 114 822 114 artifacts/logger-calendar-light-click.png
+        sleep 0.5
+        grim artifacts/calendar-light.png
+        wtype -s 500 -k Escape -s 1000
         # Capture a narrow editor with the previous-day Markdown loaded.
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 302 213 302 213 artifacts/logger-write-click.png
         swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
         grim artifacts/logger-narrow.png
+        # Reposition the pointer helper coordinates for the 760x560 output.
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 653 249 653 249 artifacts/logger-calendar-narrow-click.png
+        sleep 0.5
+        grim artifacts/calendar-narrow.png
+        wtype -s 500 -k Escape -s 1000
         wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
         # Settings is the fifth route after Timer, Boards, History, and Logger.

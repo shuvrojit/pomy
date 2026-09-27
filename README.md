@@ -147,7 +147,10 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   window, and deleting data still requires confirmation.
 - **Logger:** keep a Markdown journal with one entry per day. It opens on today's
   local date; use **Previous day**, **Next day**, **Today**, or enter `YYYY-MM-DD`
-  and choose **Open date**. The **Calendar** marks days that already have entries.
+  and choose **Open date**. The **Calendar** has month arrows, a **Today** shortcut,
+  and clickable dates from adjacent months. The selected date is blue, today has
+  an outline, and a dot marks dates with entries. Browse months without closing
+  the picker; select a date to open its log, or press **Esc** to keep your current day.
   Text saves automatically on this device, including when you switch pages or
   put Pomy in the background. The saved indicator confirms a durable write;
   a storage error preserves your draft and exposes **Retry saving**.
@@ -308,6 +311,9 @@ This captures `artifacts/logger-dark.png`, `logger-today-edited.png`,
 `logger-previous-write.png`, `logger-markdown-preview-dark.png`,
 `logger-markdown-preview-light.png`, and `logger-narrow.png`. It checks that today's
 edited text and the previous day's entry and task mention survive quitting.
+The same run captures `calendar-dark.png`, `calendar-light.png`,
+`calendar-six-weeks.png`, `calendar-navigation.png`, and `calendar-narrow.png`
+while browsing months and selecting a logged day.
 
 To inspect populated analytics with disposable sample sessions:
 
