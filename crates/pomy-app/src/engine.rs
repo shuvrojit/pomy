@@ -67,6 +67,10 @@ pub enum Command {
     },
     ConfigureTimer(TimerSettings),
     Preferences(pomy_core::Preferences),
+    SaveDailyLog {
+        date: String,
+        markdown: String,
+    },
     SaveSettings {
         preferences: pomy_core::Preferences,
         schedule: Option<TimerSettings>,
@@ -288,6 +292,15 @@ impl Engine {
                 candidate
                     .timer
                     .observe(Activity::Unknown("Preferences changed".into()), now);
+                self.state = candidate;
+            }
+            Command::SaveDailyLog { date, markdown } => {
+                let mut candidate = self.state.clone();
+                candidate.daily_logs.insert(date.clone(), markdown.clone());
+                candidate.validate()?;
+                if markdown.is_empty() {
+                    candidate.daily_logs.remove(&date);
+                }
                 self.state = candidate;
             }
             Command::SaveSettings {

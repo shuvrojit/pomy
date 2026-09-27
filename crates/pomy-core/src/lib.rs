@@ -17,6 +17,8 @@ pub struct AppState {
     pub timer: Timer,
     #[serde(default)]
     pub preferences: Preferences,
+    #[serde(default)]
+    pub daily_logs: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for AppState {
@@ -25,6 +27,7 @@ impl Default for AppState {
             boards: BoardBook::default(),
             timer: Timer::new(TimerSettings::default()),
             preferences: Preferences::default(),
+            daily_logs: std::collections::BTreeMap::new(),
         }
     }
 }

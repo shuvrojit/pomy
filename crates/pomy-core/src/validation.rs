@@ -1,9 +1,13 @@
 use crate::{AppState, ColumnRole, FocusTarget, Mode, Session};
+use chrono::Datelike;
 use std::collections::HashSet;
 
 impl AppState {
     pub fn validate(&self) -> Result<(), String> {
         self.preferences.validate()?;
+        for date in self.daily_logs.keys() {
+            validate_daily_log_date(date)?;
+        }
         self.timer.validate_shape()?;
         let mut ids = HashSet::new();
         let mut placed = HashSet::new();
@@ -107,6 +111,26 @@ impl AppState {
         }
         Ok(())
     }
+}
+
+fn validate_daily_log_date(date: &str) -> Result<(), String> {
+    let bytes = date.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes
+            .iter()
+            .enumerate()
+            .any(|(index, byte)| !matches!(index, 4 | 7) && !byte.is_ascii_digit())
+    {
+        return Err("Daily log date must use YYYY-MM-DD format".into());
+    }
+    let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|_| "Daily log date is not a valid calendar date")?;
+    if !(1..=9999).contains(&parsed.year()) || parsed.format("%Y-%m-%d").to_string() != date {
+        return Err("Daily log date must use YYYY-MM-DD format".into());
+    }
+    Ok(())
 }
 
 fn valid_time(ms: i64) -> Result<(), String> {
