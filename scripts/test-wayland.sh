@@ -13,7 +13,8 @@ sway -c "$pomy_run/sway.conf" > "$pomy_run/sway.log" 2>&1 &
 pomy_compositor=$!
 trap 'if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; if [ -n "${pomy_tray_host:-}" ]; then kill "$pomy_tray_host" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
 pomy_attempt=0
-while [ "$pomy_attempt" -lt 50 ]; do
+# Software rendering can take longer to initialize while Rust builds are active.
+while [ "$pomy_attempt" -lt 150 ]; do
     for pomy_socket in "$pomy_run"/wayland-*; do
         if [ -S "$pomy_socket" ]; then export WAYLAND_DISPLAY="${pomy_socket##*/}"; fi
     done
@@ -43,6 +44,12 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo build -p pomy --locked --target-dir target/desktop -j 2
         cargo build -p pomy --example usage_fixture --locked --target-dir target/desktop -j 2
         cargo run -p pomy --example usage_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data/pomy.db"
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
+    if [ "${POMY_SESSION_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=90
+        cargo build -p pomy --locked --target-dir target/desktop -j 2
+        cargo run -p pomy --example session_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
@@ -287,6 +294,25 @@ while True:
         python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
     elif [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
         sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
+    elif [ "${POMY_SESSION_SMOKE:-0}" = 1 ]; then
+        wtype -s 500 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Return -s 1000
+        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        sleep 1
+        grim artifacts/session-timeline-dark.png
+        swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/session-timeline-theme-click.png
+        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        sleep 1
+        grim artifacts/session-timeline-light.png
+        swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
+        sleep 1
+        grim artifacts/session-timeline-narrow.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1252 220 1252 860 artifacts/session-timeline-compact-scroll.png
+        grim artifacts/session-timeline-compact.png
+        wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_USAGE_SMOKE:-0}" = 1 ]; then
         pomy_binary=$(realpath "${POMY_BINARY:-target/desktop/debug/pomy}")
         python3 scripts/check-usage.py "$pomy_run/data/pomy.db" target/desktop/debug/examples/usage_fixture "$pomy_app" "$pomy_binary" "$pomy_run/data"

@@ -15,6 +15,7 @@ Note and daily-log clipboard controls validated on 2026-09-27.
 Board and column option menus and naming dialogs validated on 2026-09-27.
 Tray progress-pie rendering and timer-state transitions validated on 2026-09-28.
 Continuous application usage, task attribution, and usage exports validated on 2026-09-28.
+Session timeline cards, grouped activity, and compact layouts validated on 2026-09-28.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -24,6 +25,8 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
 | Workspace tests | 167 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Session timeline and analytics interaction tests | 14 passed, including five new session timeline cases |
+| Session timeline in private Sway (debug build) | Repeated terminal activity becomes five blocks from 22 records; app titles, task context, time ranges, and durations inspected in dark/light, narrow, and 760×560 layouts; Ctrl+Q exits cleanly |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -289,6 +292,19 @@ It then reopens the same instance, captures the expanded Application usage card
 in dark/light and narrow layouts, and quits through Ctrl+Q. Run with
 `POMY_UI_SMOKE=1 POMY_USAGE_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`;
 set `POMY_BINARY=target/release-build/release/pomy` to check the optimized build.
+
+The session timeline refresh adds five public UI/Engine checks for grouping
+consecutive matching records without changing durable history, revealing and hiding
+individual spans, preserving pauses and task switches under filtering, keeping long
+titles and time columns readable at 760×560 in both themes, and explaining sessions
+with no app observations while retaining their task context. Missing grouping,
+overlong titles, and the missing empty state were observed failing before their
+fixes. Existing analytics filters and initially expanded sections still pass.
+
+The session fixture reproduces 18 repeated terminal records, a long browser title,
+idle and unknown observations, and multiple task assignments. Use
+`POMY_UI_SMOKE=1 POMY_SESSION_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`
+for private dark/light, narrow, and minimum-size previews.
 
 ## Native desktop acceptance
 
