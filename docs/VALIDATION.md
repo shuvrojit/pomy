@@ -17,6 +17,7 @@ Tray progress-pie rendering and timer-state transitions validated on 2026-09-28.
 Continuous application usage, task attribution, and usage exports validated on 2026-09-28.
 Session timeline cards, grouped activity, and compact layouts validated on 2026-09-28.
 Separate Activity navigation, filters, and compact sidebar layout validated on 2026-09-28.
+Activity recording controls and the Settings shortcut validated on 2026-09-28.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -25,8 +26,9 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 173 passed; one native compositor test intentionally ignored in the ordinary suite |
-| Session timeline, analytics, and Activity interaction tests | 15 passed, including separate destinations, independent dates/filters, and compact sidebar controls |
+| Workspace tests | 175 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Session timeline, analytics, and Activity interaction tests | 16 passed, including separate destinations, independent dates/filters, recording status, and the Settings shortcut |
+| Activity settings in private Sway (debug build) | Tracking settings opens the Activity section with its on/off switch visible; dark/light and 760×560 layouts inspected; clean exit passed |
 | Session timeline in private Sway (debug build) | Repeated terminal activity becomes five blocks from 22 records; app titles, task context, time ranges, and durations inspected in dark/light, narrow, and 760×560 layouts; Ctrl+Q exits cleanly |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, Activity, Logger, Notes, and Settings inspected; keyboard navigation and clean exit passed |
@@ -314,6 +316,16 @@ preserved Activity selections after changing History's date, separate applicatio
 lists, task-filtered totals, empty states, and export availability. The missing
 Activity route and overflowing sidebar footer were observed failing before their
 fixes. All seven destinations and the theme controls fit the minimum window size.
+
+Two further public UI/Engine tests cover the Activity switch and Settings shortcut.
+Saving Off closes the current usage interval without stopping focus or deleting old
+records; saving On starts a fresh interval on the next observation. Discard retains
+the saved setting, window-title consent is preserved, and reopening retains the
+preference and recorded history. The shortcut reveals the control at 760×560 in both
+themes, and Activity reports the saved on/off state. The missing switch label and
+status/shortcut were observed failing before implementation. Use
+`POMY_UI_SMOKE=1 POMY_ACTIVITY_SETTINGS_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`
+for native previews of the shortcut and recording controls.
 
 ## Native desktop acceptance
 

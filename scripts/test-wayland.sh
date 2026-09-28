@@ -52,6 +52,10 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         cargo run -p pomy --example session_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data"
         cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
     fi
+    if [ "${POMY_ACTIVITY_SETTINGS_SMOKE:-0}" = 1 ]; then
+        cargo build -p pomy --locked --target-dir target/desktop -j 2
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
@@ -343,6 +347,20 @@ assert data['phase'] == 'Ready' and data['session'] is None, 'Usage smoke unexpe
 rows = [row for row in data['usage'] if re.search(r'zenity', row.get('name') or '', re.I)]
 assert rows and all(row['target'] is None and row['title'] is None for row in rows), rows
 PY
+    elif [ "${POMY_ACTIVITY_SETTINGS_SMOKE:-0}" = 1 ]; then
+        # Open Activity, then follow its shortcut directly to the recording switch.
+        wtype -s 500 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Return -s 750
+        grim artifacts/activity-tracking-off.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1160 40 1160 40 artifacts/activity-settings-open.png
+        sleep 1
+        grim artifacts/settings-activity-dark.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/settings-activity-theme-click.png
+        sleep 1
+        grim artifacts/settings-activity-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
+        sleep 1
+        grim artifacts/settings-activity-narrow.png
+        wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png
         # Reach Light (ninth sidebar control), then the timer's task picker.

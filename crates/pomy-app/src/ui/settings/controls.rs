@@ -57,9 +57,9 @@ pub(super) fn section(
     title: &str,
     colors: Colors,
     add: impl FnOnce(&mut egui::Ui),
-) {
-    ui.label(RichText::new(title).size(15.0).strong());
-    egui::Frame::new()
+) -> egui::Response {
+    let heading = ui.label(RichText::new(title).size(15.0).strong());
+    let body = egui::Frame::new()
         .fill(colors.surface)
         .stroke(egui::Stroke::new(1.0, colors.border))
         .corner_radius(10)
@@ -69,6 +69,7 @@ pub(super) fn section(
             add(ui);
         });
     ui.add_space(14.0);
+    heading.union(body.response)
 }
 
 pub(super) fn toggle(

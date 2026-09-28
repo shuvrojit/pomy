@@ -161,6 +161,10 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   including time outside focus sessions. Choose a day, week, or month, filter by
   board, task, or application, and use **Export application usage CSV** for that view.
   Activity and History remember their own date ranges and filters independently.
+  The page shows whether tracking is on or off. **Tracking settings** opens the
+  **Activity** section in Settings: switch **Enable activity tracking** on or off,
+  then select **Save changes**. Turning it off preserves your history and leaves
+  the timer running.
 - **Settings:** edit controls directly in a single scrolling form. **Save changes**
   applies preference and timer edits together; **Discard changes** restores the saved
   values. The save bar stays visible while you scroll. Timer controls are locked
@@ -236,7 +240,8 @@ files already written.
 
 ## Privacy and accounting
 
-Application capture is off by default. When enabled, Pomy samples the foreground
+Application capture is off by default and can be enabled in Settings' **Activity**
+section. When enabled, Pomy samples the foreground
 application about once per second while Pomy is running, including when its window is
 hidden and when no timer is running. Only observations during a running Focus task are
 attached to that task; observations during breaks, without a selected task, or outside

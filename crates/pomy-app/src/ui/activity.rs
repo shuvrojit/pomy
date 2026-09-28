@@ -17,15 +17,32 @@ impl ActivityView {
         ui: &mut egui::Ui,
         snapshot: &Snapshot,
         commands: &mut Vec<Command>,
-    ) {
+    ) -> bool {
         let colors = history::charts::Colors::new(ui.visuals().dark_mode);
         colors.apply(ui);
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.spacing_mut().interact_size.y = 32.0;
-        ui.label(egui::RichText::new("Activity").size(28.0).strong());
+        let open_settings = ui
+            .horizontal(|ui| {
+                ui.label(egui::RichText::new("Activity").size(28.0).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.button("Tracking settings").clicked()
+                })
+                .inner
+            })
+            .inner;
         ui.label(
             egui::RichText::new("See how your application time is distributed.")
                 .color(colors.muted),
+        );
+        ui.label(
+            egui::RichText::new(if snapshot.state.preferences.capture_activity {
+                "Activity tracking is on"
+            } else {
+                "Activity tracking is off"
+            })
+            .size(12.0)
+            .color(colors.muted),
         );
         ui.add_space(10.0);
 
@@ -36,6 +53,7 @@ impl ActivityView {
         });
         ui.add_space(12.0);
         usage::show(ui, snapshot, &query, colors, commands);
+        open_settings
     }
 }
 

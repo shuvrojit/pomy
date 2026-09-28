@@ -38,6 +38,7 @@ impl UiState {
         }
 
         let colors = Colors::new(ui.visuals().dark_mode);
+        let reveal_activity = std::mem::take(&mut self.reveal_activity_settings);
         colors.apply(ui);
         let width = ui.available_width();
         let prefs = self
@@ -105,12 +106,12 @@ impl UiState {
                     });
                     if !stopped { ui.label(RichText::new("Finish or discard the current session to change the timer.").color(colors.muted)); }
                 });
-                section(ui, "Privacy", colors, |ui| {
-                    toggle(ui, &mut prefs.capture_activity, "Record application usage while Pomy is running", "Records foreground applications outside focus sessions too. Optional; your records stay on this device.", colors);
+                let activity_section = section(ui, "Activity", colors, |ui| {
+                    toggle(ui, &mut prefs.capture_activity, "Enable activity tracking", "Record foreground apps while Pomy is running, including outside focus sessions.", colors);
                     ui.add_enabled_ui(prefs.capture_activity, |ui| {
                         toggle(ui, &mut prefs.capture_titles, "Also record window titles", "Titles may include document names, URLs, or other private text.", colors);
                     });
-                    ui.small("Changes affect future observations. Delete history below to remove earlier session and application usage records.");
+                    ui.small("Turn off and save to stop recording apps and window titles. Your existing history stays available.");
                     ui.add_space(8.0);
                     number(ui, "Idle after minutes", &mut prefs.idle_minutes, 60, " min");
                     let label = ui.label("Excluded applications");
@@ -120,6 +121,9 @@ impl UiState {
                         prefs.excluded_apps = excluded.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
                     }
                 });
+                if reveal_activity {
+                    activity_section.scroll_to_me(Some(egui::Align::Min));
+                }
                 section(ui, "Distraction rules", colors, |ui| rules(ui, prefs, snapshot, colors));
                 section(ui, "Data and backups", colors, |ui| {
                     backups::show(ui, prefs, &mut self.backup_interval_unit, snapshot, colors);

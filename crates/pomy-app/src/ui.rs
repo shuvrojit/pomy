@@ -53,6 +53,7 @@ pub struct UiState {
     schedule: Option<pomy_core::TimerSettings>,
     saved_schedule: Option<pomy_core::TimerSettings>,
     desktop_details_open: bool,
+    reveal_activity_settings: bool,
     history: history::HistoryView,
     activity: activity::ActivityView,
     logger: logger::LogView,
@@ -86,6 +87,7 @@ impl UiState {
         self.page = Page::Settings;
         self.preferences = None;
         self.schedule = None;
+        self.reveal_activity_settings = false;
     }
     pub fn show(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) -> Vec<Command> {
         let mut commands = Vec::new();
@@ -135,7 +137,12 @@ impl UiState {
                             Page::Timer => self.timer(ui, snapshot, &mut commands),
                             Page::Boards => self.boards(ui, snapshot, &mut commands),
                             Page::History => self.history.show(ui, snapshot, &mut commands),
-                            Page::Activity => self.activity.show(ui, snapshot, &mut commands),
+                            Page::Activity => {
+                                if self.activity.show(ui, snapshot, &mut commands) {
+                                    self.open_settings();
+                                    self.reveal_activity_settings = true;
+                                }
+                            }
                             Page::Notes => {
                                 if let Some(id) = self.notes.show_list(ui, snapshot) {
                                     self.confirmation = Some((

@@ -5,6 +5,95 @@ use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
 #[test]
+fn activity_settings_shortcut_reveals_the_switch_and_reflects_saved_state() {
+    use pomy::Command;
+    use pomy_core::{Preferences, Theme};
+
+    for theme in [Theme::Dark, Theme::Light] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("pomy.db");
+        let now = Stamp {
+            monotonic_ms: 0,
+            unix_ms: 0,
+        };
+        let mut engine = Engine::open(&path).unwrap();
+        engine
+            .dispatch(
+                Command::Preferences(Preferences {
+                    theme,
+                    ..Default::default()
+                }),
+                now,
+            )
+            .unwrap();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(760.0, 560.0))
+            .build_ui_state(
+                |ui, state: &mut (UiState, Engine)| {
+                    for command in state.0.show(ui, &state.1.snapshot()) {
+                        state.1.dispatch(command, now).unwrap();
+                    }
+                },
+                (UiState::default(), engine),
+            );
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Activity")
+            .click();
+        harness.run();
+        harness.get_by_label("Activity tracking is off");
+        harness.get_by_label("Tracking settings").click();
+        harness.run();
+        let toggle = harness.get_by_label("Enable activity tracking");
+        let rect = toggle.rect();
+        assert!(
+            rect.min.y >= 24.0 && rect.max.y < 480.0 && rect.max.x <= 760.0,
+            "The shortcut should reveal the switch above the save bar: {rect:?}"
+        );
+        toggle.click();
+        harness.run();
+        harness.get_by_label("Save changes").click();
+        harness.run();
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Activity")
+            .click();
+        harness.run();
+        harness.get_by_label("Activity tracking is on");
+
+        harness.get_by_label("Tracking settings").click();
+        harness.run();
+        harness.get_by_label("Enable activity tracking").click();
+        harness.run();
+        harness.get_by_label("Discard changes").click();
+        harness.run();
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Activity")
+            .click();
+        harness.run();
+        harness.get_by_label("Activity tracking is on");
+
+        harness.get_by_label("Tracking settings").click();
+        harness.run();
+        harness.get_by_label("Enable activity tracking").click();
+        harness.run();
+        harness.get_by_label("Save changes").click();
+        harness.run();
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Activity")
+            .click();
+        harness.run();
+        harness.get_by_label("Activity tracking is off");
+        assert!(
+            !Engine::open(&path)
+                .unwrap()
+                .snapshot()
+                .state
+                .preferences
+                .capture_activity
+        );
+    }
+}
+
+#[test]
 fn activity_has_its_own_destination_in_both_sidebar_sizes() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = Harness::builder()

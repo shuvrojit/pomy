@@ -12,6 +12,164 @@ const NOW: Stamp = Stamp {
 };
 
 #[test]
+fn activity_switch_saves_and_discards_without_stopping_focus_or_erasing_history() {
+    use pomy::Command;
+    use pomy_core::{Activity, Phase, Preferences};
+    use pomy_platform::{Capabilities, PlatformSample};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pomy.db");
+    let at = |seconds: u64| Stamp {
+        monotonic_ms: seconds * 1_000,
+        unix_ms: seconds as i64 * 1_000,
+    };
+    let sample = |name: &str| {
+        Some(PlatformSample {
+            activity: Activity::App {
+                name: name.into(),
+                title: Some("Window title".into()),
+            },
+            locked: Some(false),
+            capabilities: Capabilities::default(),
+        })
+    };
+    let mut engine = Engine::open(&path).unwrap();
+    engine
+        .dispatch(
+            Command::Preferences(Preferences {
+                capture_activity: true,
+                capture_titles: true,
+                ..Default::default()
+            }),
+            at(0),
+        )
+        .unwrap();
+    engine.dispatch(Command::Start, at(0)).unwrap();
+    engine.tick(at(0), sample("Editor")).unwrap();
+    engine.tick(at(1), sample("Editor")).unwrap();
+    let session = engine.snapshot().state.timer.session().unwrap().id;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine, Stamp)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, state.2).unwrap();
+                }
+            },
+            (UiState::default(), engine, at(2)),
+        );
+    harness.get_by_label("Settings").click();
+    harness.run();
+    harness
+        .get_by_label("Enable activity tracking")
+        .scroll_to_me();
+    harness.run();
+    harness.get_by_label("Enable activity tracking").click();
+    harness.run();
+    assert!(
+        harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .preferences
+            .capture_activity,
+        "Draft edits must wait for Save changes"
+    );
+    assert!(
+        harness
+            .get_by_label("Also record window titles")
+            .accesskit_node()
+            .is_disabled()
+    );
+    harness.get_by_label("Discard changes").click();
+    harness.run();
+    assert!(
+        !harness
+            .get_by_label("Also record window titles")
+            .accesskit_node()
+            .is_disabled()
+    );
+
+    harness.get_by_label("Enable activity tracking").click();
+    harness.run();
+    harness.get_by_label("Save changes").click();
+    harness.run();
+    assert!(
+        !harness
+            .state()
+            .1
+            .snapshot()
+            .state
+            .preferences
+            .capture_activity
+    );
+    harness
+        .state_mut()
+        .1
+        .tick(at(3), sample("Disabled app"))
+        .unwrap();
+    harness
+        .state_mut()
+        .1
+        .tick(at(5), sample("Disabled app"))
+        .unwrap();
+    let off = harness.state().1.snapshot();
+    assert_eq!(off.state.timer.phase(), Phase::Running);
+    assert_eq!(off.state.timer.session().unwrap().id, session);
+    assert!(off.current_usage.is_none());
+    assert_eq!(
+        off.usage.iter().map(|row| row.duration_ms).sum::<u64>(),
+        2_000
+    );
+    assert!(
+        off.usage
+            .iter()
+            .all(|row| matches!(&row.activity, Activity::App {name, ..} if name == "Editor"))
+    );
+
+    harness.state_mut().2 = at(5);
+    harness.get_by_label("Enable activity tracking").click();
+    harness.run();
+    harness.get_by_label("Save changes").click();
+    harness.run();
+    harness
+        .state_mut()
+        .1
+        .tick(at(5), sample("Browser"))
+        .unwrap();
+    harness
+        .state_mut()
+        .1
+        .tick(at(6), sample("Browser"))
+        .unwrap();
+    let on = harness.state().1.snapshot();
+    assert!(on.state.preferences.capture_activity);
+    assert!(
+        on.state.preferences.capture_titles,
+        "Keep the user's existing title preference"
+    );
+    assert_eq!(on.state.timer.phase(), Phase::Running);
+    assert_eq!(on.state.timer.session().unwrap().id, session);
+    let current = on.current_usage.unwrap();
+    assert_eq!(current.started_at_ms, at(5).unix_ms);
+    assert_eq!(current.duration_ms, 1_000);
+    assert!(matches!(&current.activity, Activity::App {name, ..} if name == "Browser"));
+    harness
+        .state_mut()
+        .1
+        .dispatch(Command::Pause, at(6))
+        .unwrap();
+    drop(harness);
+    let saved = Engine::open(path).unwrap().snapshot();
+    assert!(saved.state.preferences.capture_activity);
+    assert_eq!(
+        saved.usage.iter().map(|row| row.duration_ms).sum::<u64>(),
+        3_000
+    );
+}
+
+#[test]
 fn settings_offer_an_explicit_quit_without_saving_unrelated_drafts() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = Harness::builder()
