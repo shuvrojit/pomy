@@ -158,11 +158,11 @@ fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
     harness.get_by_label("Settings").click();
     harness.run();
     harness
-        .get_by_label("Record foreground applications during focus")
+        .get_by_label("Record application usage while Pomy is running")
         .scroll_to_me();
     harness.run();
     harness
-        .get_by_label("Record foreground applications during focus")
+        .get_by_label("Record application usage while Pomy is running")
         .click();
     harness.run();
     harness.get_by_label("Light theme").click();
@@ -605,11 +605,11 @@ fn settings_require_separate_consent_for_activity_and_titles() {
     harness.get_by_label("Settings").click();
     harness.run();
     harness
-        .get_by_label("Record foreground applications during focus")
+        .get_by_label("Record application usage while Pomy is running")
         .scroll_to_me();
     harness.run();
     harness
-        .get_by_label("Record foreground applications during focus")
+        .get_by_label("Record application usage while Pomy is running")
         .click();
     harness.run();
     harness.get_by_label("Save changes").click();

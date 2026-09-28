@@ -35,7 +35,8 @@ out of assertions. Scaffolding and documentation do not need artificial tests.
    adapters, Wayland idle protocol, native sleep/session events, tray, notifications/sound,
    per-user login launch, and native or portal-approved global shortcut.
 5. **Reports and data management:** daily/weekly/monthly history, calendar, app/task/board
-   filtering, focus ratio and coverage, timeline, CSV, JSON backup/restore, and deletion.
+   filtering, focus ratio and coverage, continuous application usage, session and usage CSV,
+   JSON backup/restore, and deletion.
 6. **Delivery:** native GUI interaction tests and isolated Linux rendering, DEB/AppImage
    packaging, NSIS/app/DMG recipes, CI workflows, documentation, and final validation.
 
@@ -75,9 +76,11 @@ uncommitted session writes until retry succeeds.
   without attributing the same interval to every card.
 - Detected interruptions pause before charging a long unobserved gap. Automatic phase
   transitions are optional, and an interruption never automatically resumes work.
-- Activity is collected only during running focus sessions after consent; titles have
-  separate consent. Missing observations are unknown. App exclusions run again in the
-  engine before data is stored, including queued observations from an older preference state.
+- Application usage is collected while Pomy runs after consent, including outside focus
+  sessions and while its window is hidden. Only observations during a running Focus task
+  attach to that task; the rest are unassigned. Window titles have separate consent, and
+  app exclusions run in the engine before data is stored. Session focus reports retain
+  their existing accounting, and old session activity is not backfilled into usage records.
 - Reports use recorded intervals rather than multiplying elapsed session wall time.
   Pauses, task switches, repeated applications, date boundaries, and missing titles retain
   their meaning. Current distraction rules can reclassify stored observations.

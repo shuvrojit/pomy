@@ -106,11 +106,11 @@ impl UiState {
                     if !stopped { ui.label(RichText::new("Finish or discard the current session to change the timer.").color(colors.muted)); }
                 });
                 section(ui, "Privacy", colors, |ui| {
-                    toggle(ui, &mut prefs.capture_activity, "Record foreground applications during focus", "Optional. Your records stay on this device.", colors);
+                    toggle(ui, &mut prefs.capture_activity, "Record application usage while Pomy is running", "Records foreground applications outside focus sessions too. Optional; your records stay on this device.", colors);
                     ui.add_enabled_ui(prefs.capture_activity, |ui| {
                         toggle(ui, &mut prefs.capture_titles, "Also record window titles", "Titles may include document names, URLs, or other private text.", colors);
                     });
-                    ui.small("Changes affect future observations. Delete history below to remove earlier records.");
+                    ui.small("Changes affect future observations. Delete history below to remove earlier session and application usage records.");
                     ui.add_space(8.0);
                     number(ui, "Idle after minutes", &mut prefs.idle_minutes, 60, " min");
                     let label = ui.label("Excluded applications");
@@ -251,10 +251,10 @@ fn data(
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete history").color(colors.danger))).clicked() {
-            *confirmation = Some(("Delete all recorded sessions? Boards, daily logs, and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory));
+            *confirmation = Some(("Delete all recorded session and application usage history? Boards, daily logs, quick notes, and preferences will remain. Exported backup files are separate.".into(), Command::DeleteHistory));
         }
         if ui.add_enabled(stopped, egui::Button::new(RichText::new("Delete all data").color(colors.danger))).clicked() {
-            *confirmation = Some(("Delete all sessions, boards, tasks, daily logs, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll));
+            *confirmation = Some(("Delete all sessions, application usage, boards, tasks, daily logs, quick notes, and preferences? This cannot be undone here. Exported backup files are separate.".into(), Command::DeleteAll));
         }
     });
     if !stopped {

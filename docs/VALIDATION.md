@@ -14,6 +14,7 @@ Board creation layout, name validation, and save recovery validated on 2026-09-2
 Note and daily-log clipboard controls validated on 2026-09-27.
 Board and column option menus and naming dialogs validated on 2026-09-27.
 Tray progress-pie rendering and timer-state transitions validated on 2026-09-28.
+Continuous application usage, task attribution, and usage exports validated on 2026-09-28.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -22,7 +23,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 146 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Workspace tests | 167 passed; one native compositor test intentionally ignored in the ordinary suite |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
 | Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
@@ -36,6 +37,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Quick notes in private Sway with Waybar (debug build) | Tray action opens the composer from the background; repeated activation accepts further typing into the same note; hide/reopen preserves text and the running focus session; Notes list and dark/light/760×560 composers inspected |
 | Automatic backups in private Sway (debug build) | Enabled six-hour schedule generated a JSON backup; restore recovered project/task/preferences/daily log and its mention; folder, interval, last/next status, dark/light themes, and 760×560 layout inspected |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
+| Continuous application usage in private Sway (debug and release builds) | With the timer Ready, title-free unassigned Zenity usage keeps increasing after Pomy's window closes; relaunch restores the same instance, Analytics dark/light and narrow cards render the usage, and Ctrl+Q saves and exits |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
 | Background operation in private Sway without a tray | Closing removes the window while the original process and focus session keep running; launching twice reopens a single window; Settings Quit pauses, saves, and exits; minimum-size Settings and reopened timer inspected |
@@ -264,6 +266,29 @@ and quits with a saved paused session. The final check also passed on the releas
 The Windows adapter now handles a single left-button release and keeps the context
 menu on right-click; its application type check passed. Windows and macOS mouse
 events still require native runtime acceptance.
+
+Continuous usage has independent Engine, storage, and GUI coverage. Engine tests
+record without starting a timer, split attribution when tasks change or focus ends,
+keep paused/break time unassigned, exclude sleep gaps and locked observations,
+apply consent changes between samples, and retry failed checkpoints without losing
+or duplicating intervals. CSV tests verify date clipping and formula escaping.
+Restore tests preserve live usage in the pre-restore safety copy and verify that
+restoring or deleting history resets the recorder. The safety-copy omission,
+disabled-recording leak, sleep-gap attribution, and failed-checkpoint retry were
+observed failing before their fixes.
+
+Storage tests cover idempotent interval upserts, transactional failures, JSON backup
+round trips, legacy database/backup migration, malformed usage rejection, and
+historical task targets after moving a task between boards. GUI tests verify
+application usage outside focus, task-filtered attached/unassigned totals, title
+redaction, and enabled/disabled empty states without changing focus totals.
+
+The private usage smoke keeps the timer Ready, opens its own Zenity dialog, closes
+Pomy's window normally, and verifies title-free unassigned usage continues growing.
+It then reopens the same instance, captures the expanded Application usage card
+in dark/light and narrow layouts, and quits through Ctrl+Q. Run with
+`POMY_UI_SMOKE=1 POMY_USAGE_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`;
+set `POMY_BINARY=target/release-build/release/pomy` to check the optimized build.
 
 ## Native desktop acceptance
 

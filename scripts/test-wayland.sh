@@ -38,6 +38,13 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         if [ "${POMY_TRAY_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=120; fi
         cargo build -p pomy --example background_probe --locked --target-dir target/desktop -j 2
     fi
+    if [ "${POMY_USAGE_SMOKE:-0}" = 1 ]; then
+        pomy_smoke_seconds=90
+        cargo build -p pomy --locked --target-dir target/desktop -j 2
+        cargo build -p pomy --example usage_fixture --locked --target-dir target/desktop -j 2
+        cargo run -p pomy --example usage_fixture --locked --target-dir target/desktop -j 2 -- "$pomy_run/data/pomy.db"
+        cargo build -p pomy-platform --example drag_pointer --locked --target-dir target/desktop -j 2
+    fi
     if [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_SETTINGS_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
     if [ "${POMY_EDITOR_SMOKE:-0}" = 1 ]; then pomy_smoke_seconds=65; fi
@@ -280,6 +287,41 @@ while True:
         python3 scripts/check-tray.py "$pomy_run/data" "$pomy_app"
     elif [ "${POMY_BACKGROUND_SMOKE:-0}" = 1 ]; then
         sh scripts/check-background.sh "$pomy_run/data" "$pomy_app" "${POMY_BINARY:-target/desktop/debug/pomy}"
+    elif [ "${POMY_USAGE_SMOKE:-0}" = 1 ]; then
+        pomy_binary=$(realpath "${POMY_BINARY:-target/desktop/debug/pomy}")
+        python3 scripts/check-usage.py "$pomy_run/data/pomy.db" target/desktop/debug/examples/usage_fixture "$pomy_app" "$pomy_binary" "$pomy_run/data"
+        # Reopen stays on the same disposable database. Make the usage card tall
+        # enough to inspect without scrolling, then capture both themes and a
+        # narrow layout using only this compositor's virtual pointer.
+        wtype -s 500 -k Tab -s 250 -k Tab -s 250 -k Return -s 500 -k Tab -s 250 -k Return -s 1000
+        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        sleep 1
+        grim artifacts/analytics-usage-dark.png
+        swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
+        sleep 1
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/analytics-usage-light-theme-click.png
+        sleep 1
+        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        sleep 1
+        grim artifacts/analytics-usage-light.png
+        swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
+        sleep 1
+        grim artifacts/analytics-usage-narrow.png
+        wtype -s 500 -M ctrl -k q -m ctrl -s 1000
+        pomy_attempt=0
+        while kill -0 "$pomy_app" 2>/dev/null; do
+            [ "$pomy_attempt" -lt 50 ] || { printf 'Quit did not stop the usage smoke Pomy\n' >&2; exit 1; }
+            sleep 0.1
+            pomy_attempt=$((pomy_attempt + 1))
+        done
+        target/desktop/debug/examples/usage_fixture "$pomy_run/data/pomy.db" --probe > "$pomy_run/usage-final.json"
+        python3 - "$pomy_run/usage-final.json" <<'PY'
+import json, re, sys
+data = json.load(open(sys.argv[1]))
+assert data['phase'] == 'Ready' and data['session'] is None, 'Usage smoke unexpectedly started focus'
+rows = [row for row in data['usage'] if re.search(r'zenity', row.get('name') or '', re.I)]
+assert rows and all(row['target'] is None and row['title'] is None for row in rows), rows
+PY
     elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png
         # Reach Light (seventh sidebar control), then the timer's task picker.

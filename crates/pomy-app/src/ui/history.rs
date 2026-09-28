@@ -1,5 +1,6 @@
 mod charts;
 mod details;
+mod usage;
 
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
@@ -148,7 +149,7 @@ impl HistoryView {
                     );
                     info
                 });
-            let apps: std::collections::BTreeSet<_> = snapshot
+            let mut apps: std::collections::BTreeSet<_> = snapshot
                 .history
                 .iter()
                 .flat_map(|s| &s.activities)
@@ -160,6 +161,11 @@ impl HistoryView {
                     }
                 })
                 .collect();
+            for interval in snapshot.usage.iter().chain(snapshot.current_usage.iter()) {
+                if let Activity::App { name, .. } = &interval.activity {
+                    apps.insert(name);
+                }
+            }
             egui::ComboBox::from_id_salt("history_app")
                 .width(145.0)
                 .truncate()
@@ -223,6 +229,8 @@ impl HistoryView {
             self.app = Some(app);
             ui.ctx().request_repaint();
         }
+        ui.add_space(12.0);
+        self.usage(ui, snapshot, &query, colors, commands);
         ui.add_space(12.0);
         self.details(ui, snapshot, &query, &sessions, colors);
     }

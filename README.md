@@ -143,8 +143,12 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   for a week or month; hover for values or read the open **Chart data** section. An activity
   donut separates non-distracting, distracting, idle, and unknown time. Ranked
   application bars show where time went; select a bar to filter the dashboard.
-  Board/task/app filters apply to all charts and CSV export; **Clear filters** resets
-  them. Calendar, task estimates, session timelines, and breaks appear in cards below
+  The separate **Application usage** card charts foreground application time recorded
+  while Pomy is running, including outside focus sessions, and shows time attached to
+  tasks versus unassigned time. Its latest-use details and **Export application usage
+  CSV** use the same date, board, task, and app filters as the focus charts. These
+  records do not change focus time, focus ratio, or coverage. **Clear filters** resets
+  the filters. Calendar, task estimates, session timelines, and breaks appear in cards below
   the charts, with every section and session expanded by default. Select a calendar
   day to view its activity; task bars compare focus in the selected range with the
   task's total estimate. Sections can still be collapsed. Breaks follow the date range
@@ -198,11 +202,12 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   **Quit**, or **Ctrl+Q** (**Cmd+Q** on macOS) pauses, saves, and exits.
   To exit when closing instead, turn off **Keep running when closing the window**
   in Settings and save the change.
-- **Data:** JSON backup and validated transactional restore, CSV export of a filtered
-  view, history deletion, and full reset. Restore creates a separate backup of the
-  previous data. Daily logs and quick notes are included in JSON backups. Deleting session history
-  keeps your logs and notes; deleting all data clears them. Finish or discard the active timer
-  before restore or deletion.
+- **Data:** JSON backup and validated transactional restore, separate CSV exports for
+  focus history and application usage, history deletion, and full reset. JSON backups
+  include application usage along with sessions, boards, tasks, daily logs, quick notes,
+  and preferences. Restore creates a separate backup of the previous data. Deleting
+  history removes both sessions and application usage while keeping logs and notes;
+  deleting all data clears them. Finish or discard the active timer before restore or deletion.
 
 ### Automatic backups
 
@@ -224,12 +229,21 @@ files already written.
 
 ## Privacy and accounting
 
-Application capture is off by default. Window-title capture requires its own opt-in.
-When enabled, Pomy samples the foreground application about once per second during
-running focus sessions. Excluded application names are matched without case sensitivity;
-their metadata is removed before persistence. Capture uses documented OS metadata APIs
+Application capture is off by default. When enabled, Pomy samples the foreground
+application about once per second while Pomy is running, including when its window is
+hidden and when no timer is running. Only observations during a running Focus task are
+attached to that task; observations during breaks, without a selected task, or outside
+Focus are unassigned. Window-title capture requires its own opt-in. Excluded application
+names are matched without case sensitivity and their metadata is removed before
+persistence. Idle and unknown observations remain separately classified, and a screen
+lock pauses focus and suppresses collection. Capture uses documented OS metadata APIs
 and compositor IPC. It does not read another process's memory, capture screenshots,
 record keystrokes, or infer projects from titles.
+
+Application usage has its own Analytics card and CSV export. Its date, board, task, and
+application filters are independent of focus accounting: the existing focus summaries,
+focus ratio, and coverage continue to describe focus sessions. Existing session activity
+is not backfilled into application usage records.
 
 Distraction rules are case-insensitive regular expressions, scoped globally or to a
 board. When both an app and a title pattern are present, both must match. Current rules
