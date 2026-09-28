@@ -7,6 +7,7 @@ use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
 const NOW: Stamp = Stamp {
+    continuous_ms: None,
     monotonic_ms: 0,
     unix_ms: 0,
 };
@@ -20,6 +21,7 @@ fn activity_switch_saves_and_discards_without_stopping_focus_or_erasing_history(
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("pomy.db");
     let at = |seconds: u64| Stamp {
+        continuous_ms: None,
         monotonic_ms: seconds * 1_000,
         unix_ms: seconds as i64 * 1_000,
     };

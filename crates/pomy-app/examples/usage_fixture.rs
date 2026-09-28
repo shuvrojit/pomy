@@ -57,6 +57,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     engine.dispatch(
         Command::Preferences(preferences),
         Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 0,
         },

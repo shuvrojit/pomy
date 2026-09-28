@@ -113,9 +113,16 @@ impl Runtime {
                             .try_iter()
                             .last()
                             .filter(|(observed, observed_generation, _)| {
+                                // A sample queued before sleep is stale even when
+                                // very little awake time has passed since capture.
+                                let age = match (now.continuous_ms, observed.continuous_ms) {
+                                    (Some(current), Some(previous)) => {
+                                        current.checked_sub(previous)
+                                    }
+                                    _ => now.elapsed_since(*observed),
+                                };
                                 Some(*observed_generation) == generation
-                                    && now.monotonic_ms.saturating_sub(observed.monotonic_ms)
-                                        <= 2_000
+                                    && age.is_some_and(|elapsed| elapsed <= 2_000)
                             })
                             .map(|(_, _, sample)| sample);
                         let _ = engine.tick(now, sample);

@@ -61,6 +61,7 @@ fn activity(path: &std::path::Path) -> Harness<'static, (UiState, Engine)> {
                     let _ = state.1.dispatch(
                         command,
                         Stamp {
+                            continuous_ms: None,
                             monotonic_ms: 0,
                             unix_ms: 0,
                         },

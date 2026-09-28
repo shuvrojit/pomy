@@ -37,6 +37,7 @@ fn sidebar_theme_controls_persist_in_both_sizes_without_changing_privacy_setting
     let path = directory.path().join("pomy.db");
     let mut engine = Engine::open(&path).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -96,6 +97,7 @@ fn new_board_shortcut_focuses_the_form_in_both_sidebar_sizes_at_minimum_window_s
                             .dispatch(
                                 command,
                                 Stamp {
+                                    continuous_ms: None,
                                     monotonic_ms: 0,
                                     unix_ms: 0,
                                 },
@@ -146,6 +148,7 @@ fn changing_sidebar_theme_preserves_unsaved_settings_without_saving_them() {
                         .dispatch(
                             command,
                             Stamp {
+                                continuous_ms: None,
                                 monotonic_ms: 0,
                                 unix_ms: 0,
                             },
@@ -198,6 +201,7 @@ fn board_creation_dialog_supports_cancel_and_keyboard_submission() {
                         .dispatch(
                             command,
                             Stamp {
+                                continuous_ms: None,
                                 monotonic_ms: 0,
                                 unix_ms: 0,
                             },
@@ -252,6 +256,7 @@ fn tasks_can_be_added_directly_to_a_column_with_enter_and_cancelled_with_escape(
     let path = directory.path().join("pomy.db");
     let mut engine = Engine::open(&path).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -315,6 +320,7 @@ fn search_explains_empty_results_and_preserves_the_selected_board() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -373,6 +379,7 @@ fn board_tasks_stack_vertically_and_all_three_lanes_fit_a_desktop_window() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -440,6 +447,7 @@ fn timer_buttons_start_and_pause_real_application_state() {
                     .dispatch(
                         command,
                         Stamp {
+                            continuous_ms: None,
                             monotonic_ms: 0,
                             unix_ms: 100_000,
                         },
@@ -476,6 +484,7 @@ fn user_can_create_a_board_task_and_focus_it_from_the_board() {
                     .dispatch(
                         command,
                         Stamp {
+                            continuous_ms: None,
                             monotonic_ms: 0,
                             unix_ms: 100_000,
                         },
@@ -528,6 +537,7 @@ fn task_editor_updates_description_and_estimate() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 100_000,
     };
@@ -591,6 +601,7 @@ fn settings_require_separate_consent_for_activity_and_titles() {
                     .dispatch(
                         command,
                         Stamp {
+                            continuous_ms: None,
                             monotonic_ms: 0,
                             unix_ms: 0,
                         },
@@ -624,6 +635,7 @@ fn history_displays_recorded_focus_and_coverage_instead_of_assuming_productivity
         .dispatch(
             pomy::Command::Start,
             Stamp {
+                continuous_ms: None,
                 monotonic_ms: 0,
                 unix_ms: ms,
             },
@@ -633,6 +645,7 @@ fn history_displays_recorded_focus_and_coverage_instead_of_assuming_productivity
         .dispatch(
             pomy::Command::Finish,
             Stamp {
+                continuous_ms: None,
                 monotonic_ms: 2_000,
                 unix_ms: ms + 2_000,
             },
@@ -656,6 +669,7 @@ fn deleting_data_requires_a_second_explicit_confirmation() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -687,6 +701,7 @@ fn settings_refresh_after_data_reset_before_saving_again() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -739,6 +754,7 @@ fn settings_refresh_when_a_backup_restore_changes_saved_preferences() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -802,6 +818,7 @@ fn timer_can_be_extended_and_discarded_with_confirmation() {
                     .dispatch(
                         command,
                         Stamp {
+                            continuous_ms: None,
                             monotonic_ms: 0,
                             unix_ms: 0,
                         },
@@ -838,6 +855,7 @@ fn a_task_can_be_completed_and_archived_using_buttons() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };

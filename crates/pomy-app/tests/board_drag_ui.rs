@@ -4,6 +4,7 @@ use pomy::{Command, Engine, UiState};
 use pomy_core::{ColumnRole, Stamp};
 
 const NOW: Stamp = Stamp {
+    continuous_ms: None,
     monotonic_ms: 0,
     unix_ms: 0,
 };

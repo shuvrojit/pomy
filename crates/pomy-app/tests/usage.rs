@@ -4,6 +4,7 @@ use pomy_platform::{Capabilities, PlatformSample};
 
 fn at(seconds: u64) -> Stamp {
     Stamp {
+        continuous_ms: None,
         monotonic_ms: seconds * 1000,
         unix_ms: 100_000 + seconds as i64 * 1000,
     }

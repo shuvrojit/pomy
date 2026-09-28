@@ -5,6 +5,7 @@ use pomy_core::{AppState, PauseReason, Stamp, Timer, TimerSettings};
 
 fn stamp(start: i64, seconds: u64) -> Stamp {
     Stamp {
+        continuous_ms: None,
         unix_ms: start + seconds as i64 * 1_000,
         monotonic_ms: seconds * 1_000,
     }

@@ -63,6 +63,7 @@ fn page_changes_fade_without_moving_content_and_reduced_motion_is_immediate() {
                     ..Default::default()
                 }),
                 pomy_core::Stamp {
+                    continuous_ms: None,
                     monotonic_ms: 0,
                     unix_ms: 0,
                 },

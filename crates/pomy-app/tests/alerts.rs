@@ -6,6 +6,7 @@ fn only_durable_completions_produce_alerts_and_each_channel_respects_its_prefere
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let at = |second: u64| Stamp {
+        continuous_ms: None,
         monotonic_ms: second * 1_000,
         unix_ms: second as i64 * 1_000,
     };

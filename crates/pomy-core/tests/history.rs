@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 fn at(second: u64) -> Stamp {
     Stamp {
+        continuous_ms: None,
         monotonic_ms: second * 1000,
         unix_ms: second as i64 * 1000,
     }

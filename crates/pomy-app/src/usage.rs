@@ -27,14 +27,13 @@ impl Usage {
         }
     }
     pub fn advance(&mut self, now: Stamp) {
-        if self.last.is_some_and(|last| {
-            now.monotonic_ms < last.monotonic_ms || now.monotonic_ms - last.monotonic_ms > 5000
-        }) {
+        let elapsed = self.last.and_then(|last| now.elapsed_since(last));
+        if self.last.is_some() && elapsed.is_none_or(|elapsed| elapsed > 5000) {
             self.close();
             self.observation = None;
         }
         if let Some(last) = self.last
-            && let Some(elapsed) = now.monotonic_ms.checked_sub(last.monotonic_ms)
+            && let Some(elapsed) = elapsed
             && (1..=5000).contains(&elapsed)
             && let Some(activity) = self.observation.clone()
         {

@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&directory)?;
     let mut engine = Engine::open(database)?;
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };

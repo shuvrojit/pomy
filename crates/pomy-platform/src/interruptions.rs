@@ -49,5 +49,5 @@ impl InterruptionWatcher {
     }
 }
 fn fallback(reason: &str) -> Capability {
-    Capability::Limited(format!("Suspend-inclusive heartbeat only: {reason}"))
+    Capability::Limited(format!("System-clock sleep detection only: {reason}"))
 }

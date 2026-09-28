@@ -280,11 +280,13 @@ focus time with an observation, including detected idle time. Missing capture ne
 becomes productive time. Idle detection begins at the configured threshold and does
 not retroactively rewrite earlier intervals.
 
-Detected screen lock, sleep, and session deactivation pause the timer. A missed
-heartbeat longer than five seconds also pauses it before recording that gap. Resume
+Detected screen lock, sleep, and session deactivation pause the timer. Delayed timer
+updates do not pause focus: paired awake and suspend-inclusive monotonic clocks can detect
+missed sleep, while wall-clock corrections do not pause work. After a delay, stale app
+observations remain unknown until a fresh sample arrives. Resume after an interruption
 is manual. After a crash/restart, an active checkpoint opens paused; up to five seconds
 since the last successful checkpoint can be lost. Storage errors pause work and expose
-a retry action. Timing uses a suspend-inclusive monotonic clock; dates use local time.
+a retry action. Dates use local time.
 
 Data resides in `pomy.db` in the OS application-data directory (or `--data-dir`).
 SQLite uses WAL and full synchronous commits. The database and exported files are

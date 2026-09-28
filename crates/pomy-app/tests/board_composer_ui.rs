@@ -7,6 +7,7 @@ use pomy::{Engine, UiState};
 use pomy_core::Stamp;
 
 const NOW: Stamp = Stamp {
+    continuous_ms: None,
     monotonic_ms: 0,
     unix_ms: 1_790_000_000_000,
 };

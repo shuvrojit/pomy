@@ -178,6 +178,7 @@ fn version_one_database_migrates_without_losing_state_or_sessions() {
         state
             .timer
             .start(pomy_core::Stamp {
+                continuous_ms: None,
                 monotonic_ms: 0,
                 unix_ms: 100_000,
             })
@@ -185,6 +186,7 @@ fn version_one_database_migrates_without_losing_state_or_sessions() {
         state
             .timer
             .finish_early(pomy_core::Stamp {
+                continuous_ms: None,
                 monotonic_ms: 2_000,
                 unix_ms: 102_000,
             })

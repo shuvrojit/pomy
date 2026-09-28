@@ -48,6 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or("Invalid sample date")?
                 .timestamp_millis();
             let stamp = |seconds: u64| Stamp {
+                continuous_ms: None,
                 unix_ms: start + seconds as i64 * 1_000,
                 monotonic_ms: seconds * 1_000,
             };

@@ -49,6 +49,7 @@ fn editing_and_archiving_preserve_task_identity_and_required_columns() {
 fn finishing_a_selected_task_keeps_the_timer_running_with_unassigned_time() {
     use pomy_core::{AppState, Phase, Stamp};
     let at = |seconds: u64| Stamp {
+        continuous_ms: None,
         monotonic_ms: seconds * 1_000,
         unix_ms: 100_000 + seconds as i64 * 1_000,
     };

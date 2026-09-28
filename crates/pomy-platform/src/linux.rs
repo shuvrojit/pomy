@@ -81,7 +81,7 @@ impl NativeSource {
             foreground,
             lock,
             sleep: Capability::Limited(
-                "Suspend-inclusive heartbeat; logind signals when available".into(),
+                "System clocks detect missed sleep; logind signals when available".into(),
             ),
             ..Default::default()
         };

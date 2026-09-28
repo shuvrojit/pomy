@@ -187,7 +187,7 @@ impl DesktopSource for NativeSource {
             lock: Capability::Limited(
                 "System screen-lock hint; verify on your macOS release".into(),
             ),
-            sleep: Capability::Limited("Suspend-inclusive heartbeat".into()),
+            sleep: Capability::Limited("System clocks detect missed sleep".into()),
         }
     }
 }

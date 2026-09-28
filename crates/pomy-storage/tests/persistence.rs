@@ -10,6 +10,7 @@ fn committed_boards_and_session_completion_survive_reopening_without_duplicates(
     state
         .timer
         .start(Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 100_000,
         })
@@ -17,6 +18,7 @@ fn committed_boards_and_session_completion_survive_reopening_without_duplicates(
     state
         .timer
         .finish_early(Stamp {
+            continuous_ms: None,
             monotonic_ms: 2_000,
             unix_ms: 102_000,
         })
@@ -57,6 +59,7 @@ fn backup_restore_preserves_settings_and_rejects_bad_input_without_changing_data
     state
         .timer
         .start(Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 0,
         })
@@ -76,6 +79,7 @@ fn deleting_history_preserves_boards_and_deleting_all_data_resets_preferences() 
     state
         .timer
         .start(Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 0,
         })
@@ -85,6 +89,7 @@ fn deleting_history_preserves_boards_and_deleting_all_data_resets_preferences() 
     state
         .timer
         .finish_early(Stamp {
+            continuous_ms: None,
             monotonic_ms: 1_000,
             unix_ms: 1_000,
         })
@@ -127,6 +132,7 @@ fn restore_rejects_overflowing_intervals_and_hidden_pending_sessions() {
     state
         .timer
         .start(Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 0,
         })
@@ -134,6 +140,7 @@ fn restore_rejects_overflowing_intervals_and_hidden_pending_sessions() {
     state
         .timer
         .finish_early(Stamp {
+            continuous_ms: None,
             monotonic_ms: 1_000,
             unix_ms: 1_000,
         })

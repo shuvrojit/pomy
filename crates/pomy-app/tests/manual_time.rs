@@ -3,6 +3,7 @@ use pomy_core::{ColumnRole, HistoryQuery, Mode, Phase, SessionOutcome, Stamp};
 use uuid::Uuid;
 
 const NOW: Stamp = Stamp {
+    continuous_ms: None,
     monotonic_ms: 0,
     unix_ms: 10_000_000,
 };
@@ -192,6 +193,7 @@ fn retrying_an_entry_is_idempotent_and_cannot_overwrite_another_session() {
         .dispatch(
             Command::Finish,
             Stamp {
+                continuous_ms: None,
                 monotonic_ms: 2_000,
                 unix_ms: NOW.unix_ms + 2_000,
             },

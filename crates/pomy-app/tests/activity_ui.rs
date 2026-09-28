@@ -13,6 +13,7 @@ fn activity_settings_shortcut_reveals_the_switch_and_reflects_saved_state() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("pomy.db");
         let now = Stamp {
+            continuous_ms: None,
             monotonic_ms: 0,
             unix_ms: 0,
         };
@@ -158,6 +159,7 @@ fn activity_exposes_application_class_filter_and_classification_action() {
     .unwrap()
     .timestamp_millis();
     let at = |seconds: u64| Stamp {
+        continuous_ms: None,
         unix_ms: start + seconds as i64 * 1_000,
         monotonic_ms: seconds * 1_000,
     };
@@ -277,6 +279,7 @@ fn enabled_application_recording_explains_an_empty_date_without_suggesting_enabl
                 ..Default::default()
             }),
             Stamp {
+                continuous_ms: None,
                 monotonic_ms: 0,
                 unix_ms: Local::now().timestamp_millis(),
             },
@@ -318,6 +321,7 @@ fn task_filter_limits_attached_usage_without_changing_focus_time() {
     let directory = tempfile::tempdir().unwrap();
     let start = Local::now().timestamp_millis();
     let at = |seconds: u64| Stamp {
+        continuous_ms: None,
         unix_ms: start + seconds as i64 * 1_000,
         monotonic_ms: seconds * 1_000,
     };
@@ -414,6 +418,7 @@ fn activity_includes_usage_recorded_outside_focus_sessions() {
     let start = Local::now().timestamp_millis();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let at = |seconds: u64| Stamp {
+        continuous_ms: None,
         unix_ms: start + seconds as i64 * 1_000,
         monotonic_ms: seconds * 1_000,
     };

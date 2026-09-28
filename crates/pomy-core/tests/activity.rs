@@ -2,6 +2,7 @@ use pomy_core::{Activity, Stamp, Timer, TimerSettings};
 
 fn at(seconds: u64) -> Stamp {
     Stamp {
+        continuous_ms: None,
         monotonic_ms: seconds * 1_000,
         unix_ms: 100_000 + seconds as i64 * 1_000,
     }

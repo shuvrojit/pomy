@@ -7,6 +7,7 @@ use std::{
 
 fn at(seconds: u64) -> Stamp {
     Stamp {
+        continuous_ms: None,
         monotonic_ms: seconds * 1_000,
         unix_ms: 1_700_000_000_000 + seconds as i64 * 1_000,
     }

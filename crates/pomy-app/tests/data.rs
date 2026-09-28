@@ -6,6 +6,7 @@ fn portable_exports_restore_projects_and_history_after_a_reset() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 1_000,
     };
@@ -14,6 +15,7 @@ fn portable_exports_restore_projects_and_history_after_a_reset() {
         .unwrap();
     engine.dispatch(Command::Start, now).unwrap();
     let later = Stamp {
+        continuous_ms: None,
         monotonic_ms: 2_000,
         unix_ms: 3_000,
     };

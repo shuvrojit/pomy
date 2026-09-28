@@ -4,8 +4,30 @@ use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Stamp {
+    /// Monotonic time while the computer is awake, excluding system suspend.
     pub monotonic_ms: u64,
     pub unix_ms: i64,
+    /// Matching suspend-inclusive monotonic reading, when the OS provides it.
+    /// Older checkpoints omit this; recovery pauses them before any elapsed time
+    /// is counted, and an explicit resume supplies fresh readings.
+    #[serde(default)]
+    pub continuous_ms: Option<u64>,
+}
+
+impl Stamp {
+    /// Elapsed awake time, or None for a backwards clock or missed suspend.
+    /// Scheduling delays advance both monotonic clocks together. Sleep advances
+    /// only the continuous clock. Calendar corrections never affect this check.
+    pub fn elapsed_since(self, earlier: Self) -> Option<u64> {
+        let elapsed = self.monotonic_ms.checked_sub(earlier.monotonic_ms)?;
+        if let (Some(now), Some(before)) = (self.continuous_ms, earlier.continuous_ms) {
+            let continuous_elapsed = now.checked_sub(before)?;
+            if continuous_elapsed.saturating_sub(elapsed) > 5_000 {
+                return None;
+            }
+        }
+        Some(elapsed)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -347,15 +369,16 @@ impl Timer {
     pub fn tick(&mut self, now: Stamp) {
         if self.phase == Phase::Running {
             if let Some(last) = self.last {
-                if now.monotonic_ms < last.monotonic_ms
-                    || now.monotonic_ms - last.monotonic_ms > 5_000
-                {
+                let Some(elapsed) = now.elapsed_since(last) else {
                     self.phase = Phase::Paused;
                     self.pause_reason = Some(PauseReason::SystemInterruption);
                     self.observation = Activity::Unknown("System interruption".into());
                     return;
+                };
+                if elapsed > 5_000 {
+                    self.observation = Activity::Unknown("Activity observation delayed".into());
                 }
-                let elapsed = (now.monotonic_ms - last.monotonic_ms).min(self.remaining_ms);
+                let elapsed = elapsed.min(self.remaining_ms);
                 self.remaining_ms -= elapsed;
                 if let Some(session) = self.session.as_mut() {
                     if self.mode == Mode::Focus && elapsed > 0 {

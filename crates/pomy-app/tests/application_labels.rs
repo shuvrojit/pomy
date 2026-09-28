@@ -2,6 +2,7 @@ use pomy::{Command, Engine};
 use pomy_core::{ApplicationLabels, Preferences, Stamp};
 
 const NOW: Stamp = Stamp {
+    continuous_ms: None,
     monotonic_ms: 0,
     unix_ms: 0,
 };

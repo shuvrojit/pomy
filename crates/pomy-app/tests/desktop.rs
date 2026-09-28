@@ -7,6 +7,7 @@ fn tray_countdown_advances_with_the_timer_and_stops_while_paused() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let stamp = |ms| Stamp {
+        continuous_ms: None,
         monotonic_ms: ms,
         unix_ms: ms as i64,
     };
@@ -41,6 +42,7 @@ fn tray_shows_the_pomy_icon_when_ready_or_finished() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let stamp = |ms| Stamp {
+        continuous_ms: None,
         monotonic_ms: ms,
         unix_ms: ms as i64,
     };
@@ -68,6 +70,7 @@ fn tray_progress_is_a_filled_pie_without_numbers_or_symbols() {
     for minutes in [5, 10] {
         let mut engine = Engine::open(directory.path().join(format!("{minutes}.db"))).unwrap();
         let stamp = |ms| Stamp {
+            continuous_ms: None,
             monotonic_ms: ms,
             unix_ms: ms as i64,
         };
@@ -133,6 +136,7 @@ fn tray_distinguishes_focus_short_break_and_long_break_at_the_same_remaining_tim
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let now = Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 0,
     };
@@ -177,6 +181,7 @@ fn tray_follows_extensions_expiry_and_automatic_breaks() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
     let stamp = |ms| Stamp {
+        continuous_ms: None,
         monotonic_ms: ms,
         unix_ms: ms as i64,
     };
@@ -257,6 +262,7 @@ fn closing_can_keep_pomy_running_even_without_a_tray_host() {
         .dispatch(
             DesktopAction::Toggle.command().unwrap(),
             Stamp {
+                continuous_ms: None,
                 monotonic_ms: 0,
                 unix_ms: 0,
             },

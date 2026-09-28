@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 fn now() -> Stamp {
     Stamp {
+        continuous_ms: None,
         monotonic_ms: 0,
         unix_ms: 1_700_000_000_000,
     }
@@ -239,6 +240,7 @@ fn deleting_history_preserves_daily_logs_while_delete_all_clears_them() {
         .unwrap();
     engine.dispatch(Command::Start, now()).unwrap();
     let later = Stamp {
+        continuous_ms: None,
         monotonic_ms: 2_000,
         unix_ms: 1_700_000_002_000,
     };

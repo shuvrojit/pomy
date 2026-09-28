@@ -107,7 +107,7 @@ impl DesktopSource for NativeSource {
             titles: Capability::Available,
             idle: Capability::Available,
             lock: Capability::Available,
-            sleep: Capability::Limited("Suspend-inclusive heartbeat".into()),
+            sleep: Capability::Limited("System clocks detect missed sleep".into()),
         }
     }
 }
