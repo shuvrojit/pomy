@@ -72,7 +72,7 @@ pub(super) fn summary(ui: &mut egui::Ui, report: &Report, sessions: usize, color
         (
             "Focus time",
             duration(report.focus_ms),
-            "Recorded timer time",
+            "Timer and manual entries",
         ),
         ("Sessions", sessions.to_string(), "With focus in this view"),
         (

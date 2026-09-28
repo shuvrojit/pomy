@@ -138,6 +138,15 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   an unsubmitted draft. Clicking outside keeps the editor open. If saving fails,
   the draft stays visible with **Retry save**; closing that error view leaves the
   pending changes in memory for a later retry.
+  **Add time** on a task card or in its **…** menu records work you did without the
+  timer. Choose a local date, start time, and duration of 1–1440 minutes, then
+  **Save time** or press **Ctrl+Enter** (**⌘+Enter** on macOS). The default is the
+  last 25 minutes; Today, Yesterday, and duration shortcuts speed up entry.
+  Entries must end in the past. Time can be added to completed tasks too.
+  Manual entries count toward task totals and analytics and are included in backups
+  and CSV exports. History labels them **Manual entry**. They do not change the
+  running timer, completed Pomodoro count, or application activity records.
+  Failed writes keep the entry available with **Retry save**, without duplicating it.
 - **History / analytics:** summary cards for recorded focus, session count, focus ratio,
   and tracking coverage. The focus chart shows hourly bars for a day and daily bars
   for a week or month; hover for values or read the open **Chart data** section. An activity

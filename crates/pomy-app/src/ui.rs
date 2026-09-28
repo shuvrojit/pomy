@@ -7,6 +7,7 @@ use clipboard::copy_button;
 mod activity;
 mod history;
 mod logger;
+mod manual_time;
 mod motion;
 mod navigation;
 mod notes;
@@ -48,6 +49,7 @@ pub struct UiState {
     focus_task_title: bool,
     board: Option<uuid::Uuid>,
     editor: Option<task_editor::TaskEditor>,
+    manual_time: Option<manual_time::ManualTimeEditor>,
     preferences: Option<pomy_core::Preferences>,
     excluded_apps_text: Option<String>,
     backup_interval_unit: Option<u32>,
@@ -185,6 +187,11 @@ impl UiState {
                 && editor.show(ui.ctx(), snapshot, &mut commands)
             {
                 self.editor = None;
+            }
+            if let Some(editor) = &mut self.manual_time
+                && editor.show(ui.ctx(), snapshot, &mut commands)
+            {
+                self.manual_time = None;
             }
             if let Some((message, action)) = &self.confirmation {
                 let mut close = false;

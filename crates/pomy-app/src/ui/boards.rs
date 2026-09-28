@@ -659,6 +659,11 @@ impl UiState {
         let book = &snapshot.state.boards;
         let response = ui
             .menu_button("…", |ui| {
+                if ui.button("Add time").clicked() {
+                    self.manual_time = Some(super::manual_time::ManualTimeEditor::new(task));
+                    ui.close();
+                }
+                ui.separator();
                 let visible = book.tasks_in(task.column_id);
                 let index = visible.iter().position(|t| t.id == task.id).unwrap_or(0);
                 for (label, neighbor) in [
@@ -1092,6 +1097,10 @@ impl UiState {
                                     if ui.button(RichText::new("Edit").size(12.0)).clicked() {
                                         self.editor =
                                             Some(super::task_editor::TaskEditor::new(task));
+                                    }
+                                    if ui.button(RichText::new("Add time").size(12.0)).clicked() {
+                                        self.manual_time =
+                                            Some(super::manual_time::ManualTimeEditor::new(task));
                                     }
                                     if let Some(done) = snapshot
                                         .state
