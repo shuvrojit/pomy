@@ -45,10 +45,17 @@ impl UiState {
         snapshot: &Snapshot,
         commands: &mut Vec<Command>,
     ) {
-        let collapsed = self.navigation_collapsed;
+        let target_collapsed = self.navigation_collapsed;
+        let expanded = super::motion::amount(
+            ui.ctx(),
+            egui::Id::new("navigation_expanded"),
+            !target_collapsed,
+        );
+        // Keep the compact content inside the moving panel until labels fit.
+        let collapsed = expanded < 0.99;
         let palette = Palette::new(ui.visuals().dark_mode);
         egui::Panel::left("navigation")
-            .exact_size(if collapsed { 92.0 } else { 232.0 })
+            .exact_size(egui::lerp(92.0..=232.0, expanded))
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(background).inner_margin(12))
@@ -63,7 +70,7 @@ impl UiState {
                         spread: 0,
                         color: Color32::from_black_alpha(10),
                     })
-                    .inner_margin(if collapsed { 8 } else { 12 })
+                    .inner_margin(egui::lerp(8.0..=12.0, expanded).round() as i8)
                     .show(ui, |ui| {
                         ui.set_min_height(ui.available_height());
                         ui.spacing_mut().item_spacing.y = 5.0;
@@ -71,11 +78,10 @@ impl UiState {
                             .allocate_exact_size(vec2(ui.available_width(), 66.0), Sense::hover());
                         let logo = Rect::from_min_size(
                             pos2(
-                                if collapsed {
-                                    header.center().x - 16.0
-                                } else {
-                                    header.left() + 5.0
-                                },
+                                egui::lerp(
+                                    (header.center().x - 16.0)..=(header.left() + 5.0),
+                                    expanded,
+                                ),
                                 header.top() + 8.0,
                             ),
                             vec2(32.0, 32.0),
@@ -83,22 +89,30 @@ impl UiState {
                         ui.painter()
                             .rect_filled(logo, 10, Color32::from_rgb(42, 45, 50));
                         Icon::Timer.paint(ui, logo.center(), Color32::WHITE);
-                        if !collapsed {
-                            ui.painter().text(
+                        if expanded > 0.0 {
+                            ui.painter().with_clip_rect(header).text(
                                 pos2(logo.right() + 10.0, logo.center().y),
                                 Align2::LEFT_CENTER,
                                 "pomy",
                                 FontId::proportional(20.0),
-                                palette.text,
+                                palette.text.gamma_multiply(expanded),
                             );
-                            ui.add_space(2.0);
-                            ui.label(
-                                egui::RichText::new("WORKSPACE")
-                                    .size(10.0)
-                                    .color(palette.muted),
-                            );
-                            ui.add_space(8.0);
                         }
+                        let workspace_font = FontId::proportional(10.0);
+                        let workspace_height =
+                            ui.fonts_mut(|fonts| fonts.row_height(&workspace_font));
+                        // Reserve the same expanded heading space while smoothly closing it.
+                        let (workspace, _) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), (workspace_height + 10.0) * expanded),
+                            Sense::hover(),
+                        );
+                        ui.painter().with_clip_rect(workspace).text(
+                            workspace.left_top() + vec2(0.0, 2.0),
+                            Align2::LEFT_TOP,
+                            "WORKSPACE",
+                            workspace_font,
+                            palette.muted.gamma_multiply(expanded),
+                        );
                         for (page, label, icon) in [
                             (Page::Timer, "Timer", Icon::Timer),
                             (Page::Boards, "Boards", Icon::Boards),
@@ -126,7 +140,7 @@ impl UiState {
                                 label,
                                 icon,
                                 self.page == page,
-                                collapsed,
+                                expanded,
                                 &palette,
                             )
                             .clicked()
@@ -157,7 +171,7 @@ impl UiState {
                     ),
                     vec2(22.0, 22.0),
                 );
-                let label = if collapsed {
+                let label = if target_collapsed {
                     "Expand sidebar"
                 } else {
                     "Collapse sidebar"
@@ -179,7 +193,7 @@ impl UiState {
                         },
                     ),
                 );
-                let direction = if collapsed { 1.0 } else { -1.0 };
+                let direction = 1.0 - 2.0 * expanded;
                 let c = toggle.center();
                 ui.painter().add(egui::Shape::line(
                     vec![
@@ -190,7 +204,7 @@ impl UiState {
                     Stroke::new(1.5, palette.muted),
                 ));
                 if response.on_hover_text(label).clicked() {
-                    self.navigation_collapsed = !collapsed;
+                    self.navigation_collapsed = !target_collapsed;
                 }
             });
     }
@@ -202,9 +216,13 @@ fn new_board(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Response 
         Sense::click(),
     );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "New board"));
-    if response.hovered() {
-        ui.painter().rect_filled(rect, 8, palette.hover);
-    }
+    let hover = super::motion::amount(
+        ui.ctx(),
+        response.id.with("new_board_hover"),
+        response.hovered(),
+    );
+    ui.painter()
+        .rect_filled(rect, 8, palette.surface.lerp_to_gamma(palette.hover, hover));
     if !collapsed {
         let outline = rect.shrink(0.5);
         ui.painter().extend(egui::Shape::dashed_line(
@@ -233,7 +251,7 @@ fn new_board(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Response 
         },
     );
     ui.painter()
-        .circle_filled(center, 15.0, Color32::from_rgb(49, 137, 245));
+        .circle_filled(center, 15.0 + hover, Color32::from_rgb(49, 137, 245));
     let stroke = Stroke::new(1.5, Color32::WHITE);
     ui.painter()
         .line_segment([center - vec2(5.0, 0.0), center + vec2(5.0, 0.0)], stroke);
@@ -288,12 +306,21 @@ fn theme_switch(ui: &mut egui::Ui, collapsed: bool, palette: &Palette) -> Option
         let name = format!("{label} theme");
         let response = ui.interact(button, ui.id().with(&name), Sense::click());
         response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, &name));
-        if selected || collapsed || response.hovered() {
-            ui.painter().rect_filled(button, 14, palette.surface);
+        let emphasis = super::motion::amount(
+            ui.ctx(),
+            response.id.with("theme_emphasis"),
+            selected || collapsed || response.hovered(),
+        );
+        if emphasis > 0.0 {
+            ui.painter().rect_filled(
+                button,
+                14,
+                palette.hover.lerp_to_gamma(palette.surface, emphasis),
+            );
             ui.painter().rect_stroke(
                 button,
                 14,
-                Stroke::new(1.0, palette.border),
+                Stroke::new(1.0, palette.border.gamma_multiply(emphasis)),
                 StrokeKind::Inside,
             );
         }
@@ -340,7 +367,7 @@ fn navigation_item(
     label: &str,
     icon: Icon,
     selected: bool,
-    collapsed: bool,
+    expanded: f32,
     palette: &Palette,
 ) -> Response {
     let height = if ui.ctx().content_rect().height() < 650.0 {
@@ -351,13 +378,12 @@ fn navigation_item(
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, label));
-    let fill = if selected {
-        palette.selected
-    } else if response.hovered() {
-        palette.hover
-    } else {
-        Color32::TRANSPARENT
-    };
+    let selected_amount = super::motion::amount(ui.ctx(), response.id.with("selected"), selected);
+    let hover = super::motion::amount(ui.ctx(), response.id.with("hover"), response.hovered());
+    let fill = palette
+        .surface
+        .lerp_to_gamma(palette.hover, hover)
+        .lerp_to_gamma(palette.selected, selected_amount);
     ui.painter().rect_filled(rect, 7, fill);
     if response.has_focus() {
         ui.painter().rect_stroke(
@@ -367,27 +393,19 @@ fn navigation_item(
             StrokeKind::Inside,
         );
     }
-    let color = if selected {
-        palette.text
-    } else {
-        palette.muted
-    };
+    let color = palette.muted.lerp_to_gamma(palette.text, selected_amount);
     let center = pos2(
-        if collapsed {
-            rect.center().x
-        } else {
-            rect.left() + 18.0
-        },
+        egui::lerp(rect.center().x..=(rect.left() + 18.0), expanded),
         rect.center().y,
     );
     icon.paint(ui, center, color);
-    if !collapsed {
-        ui.painter().text(
+    if expanded > 0.0 {
+        ui.painter().with_clip_rect(rect).text(
             pos2(rect.left() + 38.0, rect.center().y),
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(13.0),
-            color,
+            color.gamma_multiply(expanded),
         );
     }
     response

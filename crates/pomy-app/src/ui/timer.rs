@@ -62,6 +62,7 @@ impl UiState {
                     s.duration_ms as f32 / (s.duration_ms + timer.remaining_ms()).max(1) as f32
                 })
                 .unwrap_or(0.0);
+            let progress = super::motion::value(ui.ctx(), ui.id().with("timer_progress"), progress);
             ui.painter().circle_stroke(
                 center,
                 radius,

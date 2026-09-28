@@ -7,6 +7,7 @@ use clipboard::copy_button;
 mod activity;
 mod history;
 mod logger;
+mod motion;
 mod navigation;
 mod notes;
 mod settings;
@@ -33,6 +34,7 @@ pub struct UiState {
     pub desktop_status: Vec<(String, String)>,
     quit_requested: bool,
     navigation_collapsed: bool,
+    motion: motion::Motion,
     timer_task_search: String,
     timer_picker_open: bool,
     focus_board_name: bool,
@@ -103,15 +105,27 @@ impl UiState {
             style.spacing.button_padding = egui::vec2(14.0, 8.0);
             style.visuals.selection.bg_fill = ACCENT;
         });
+        let reduced = if self.page == Page::Settings {
+            self.preferences
+                .as_ref()
+                .unwrap_or(&snapshot.state.preferences)
+                .reduce_motion
+        } else {
+            snapshot.state.preferences.reduce_motion
+        };
+        self.motion.configure(ui.ctx(), reduced);
         let background = if ui.visuals().dark_mode {
             Color32::from_rgb(27, 29, 30)
         } else {
             Color32::from_rgb(247, 246, 242)
         };
         self.navigation(ui, background, snapshot, &mut commands);
+        let page_progress = self.motion.page_progress(ui.ctx(), self.page);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(background).inner_margin(24))
             .show(ui, |ui| {
+                // Paint only: keep layout, editing, commands, and autosave live.
+                ui.multiply_opacity(0.35 + 0.65 * page_progress);
                 if let Some(error) = &snapshot.error {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.colored_label(Color32::from_rgb(225, 95, 75), error);

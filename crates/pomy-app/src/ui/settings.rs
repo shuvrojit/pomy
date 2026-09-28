@@ -80,6 +80,13 @@ impl UiState {
                             }).response.labelled_by(label.id);
                     });
                     ui.add_space(6.0);
+                    toggle(
+                        ui,
+                        &mut prefs.reduce_motion,
+                        "Reduce motion",
+                        "Show changes instantly instead of animating.",
+                        colors,
+                    );
                     toggle(ui, &mut prefs.notifications, "Show session notifications", "", colors);
                     toggle(ui, &mut prefs.sound, "Play a completion sound", "", colors);
                     toggle(ui, &mut prefs.close_to_tray, "Keep running when closing the window", "Reopen Pomy from its launcher or tray. Use Quit Pomy to exit.", colors);

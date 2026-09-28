@@ -994,10 +994,7 @@ impl UiState {
                         }
                         egui::Frame::new()
                             .fill(colors.card)
-                            .stroke(egui::Stroke::new(
-                                1.0,
-                                if focused { BLUE } else { colors.border },
-                            ))
+                            .stroke(egui::Stroke::new(1.0, colors.border))
                             .corner_radius(10)
                             .inner_margin(12)
                             .show(ui, |ui| {
@@ -1115,6 +1112,25 @@ impl UiState {
                     },
                 )
                 .response;
+            let focus_outline =
+                super::motion::amount(ui.ctx(), response.id.with("task_focus_outline"), focused);
+            let hover_outline = super::motion::amount(
+                ui.ctx(),
+                response.id.with("task_hover_outline"),
+                response.hovered() && !focused,
+            );
+            let outline = focus_outline.max(hover_outline * 0.45);
+            if outline > 0.0 {
+                ui.painter().rect_stroke(
+                    response.rect.shrink(0.5),
+                    10,
+                    egui::Stroke::new(
+                        1.0 + focus_outline * 0.4 + hover_outline * 0.2,
+                        colors.border.lerp_to_gamma(BLUE, outline),
+                    ),
+                    egui::StrokeKind::Inside,
+                );
+            }
             response.dnd_set_drag_payload(task.id);
             response.on_hover_cursor(egui::CursorIcon::Grab)
         })

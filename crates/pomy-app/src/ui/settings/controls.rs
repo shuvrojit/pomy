@@ -148,13 +148,10 @@ pub(super) fn toggle(
         egui::pos2(rect.right() - 21.0, rect.center().y),
         egui::vec2(40.0, 22.0),
     );
-    ui.painter()
-        .rect_filled(track, 11, faded(if *value { BLUE } else { colors.border }));
-    let knob_x = if *value {
-        track.right() - 11.0
-    } else {
-        track.left() + 11.0
-    };
+    let switch = super::super::motion::amount(ui.ctx(), response.id.with("toggle_motion"), *value);
+    let track_color = faded(colors.border.lerp_to_gamma(BLUE, switch));
+    ui.painter().rect_filled(track, 11, track_color);
+    let knob_x = track.left() + 11.0 + switch * 18.0;
     ui.painter().circle_filled(
         egui::pos2(knob_x, track.center().y),
         8.0,

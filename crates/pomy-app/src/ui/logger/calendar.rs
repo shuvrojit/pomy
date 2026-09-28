@@ -62,17 +62,32 @@ pub(super) fn show(
                 let available = (1..=9999).contains(&date.year());
                 let logged = available && has_log(date);
                 let chosen = date == selected;
-                let response = ui
-                    .add_enabled_ui(available, |ui| {
-                        ui.allocate_exact_size(vec2(DAY_WIDTH, DAY_HEIGHT), egui::Sense::click())
-                            .1
+                let (rect, response) = ui
+                    .push_id(date, |ui| {
+                        ui.add_enabled_ui(available, |ui| {
+                            ui.allocate_exact_size(
+                                vec2(DAY_WIDTH, DAY_HEIGHT),
+                                egui::Sense::click(),
+                            )
+                        })
+                        .inner
                     })
                     .inner;
-                let rect = response.rect;
                 let focused = response.has_focus();
-                if chosen || response.hovered() || focused {
-                    ui.painter()
-                        .rect_filled(rect, 8, if chosen { BLUE } else { colors.card });
+                let hover = super::super::motion::amount(
+                    ui.ctx(),
+                    response.id.with("calendar_hover"),
+                    response.hovered() || focused,
+                );
+                let selection = super::super::motion::amount(
+                    ui.ctx(),
+                    response.id.with("calendar_selection"),
+                    chosen,
+                );
+                let hover_fill = Color32::TRANSPARENT.lerp_to_gamma(colors.card, hover);
+                let fill = hover_fill.lerp_to_gamma(BLUE, selection);
+                if hover > 0.0 || selection > 0.0 {
+                    ui.painter().rect_filled(rect, 8, fill);
                 }
                 if date == today || focused {
                     ui.painter().rect_stroke(
@@ -82,13 +97,12 @@ pub(super) fn show(
                         StrokeKind::Inside,
                     );
                 }
-                let text = if chosen {
-                    Color32::WHITE
-                } else if date.month() == month.month() && available {
+                let text = if date.month() == month.month() && available {
                     colors.text
                 } else {
                     colors.muted
-                };
+                }
+                .lerp_to_gamma(Color32::WHITE, selection);
                 ui.painter().text(
                     rect.center_top() + vec2(0.0, 16.0),
                     Align2::CENTER_CENTER,
