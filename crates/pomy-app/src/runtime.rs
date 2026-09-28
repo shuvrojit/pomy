@@ -39,7 +39,7 @@ impl Runtime {
         let interruptions = pomy_platform::InterruptionWatcher::start(Arc::new(move |event| {
             let _ = event_sender.send(Message::Command(Command::DesktopEvent(event), None));
         }));
-        let preferences = Arc::new(Mutex::new((initial.state.preferences.clone(), false)));
+        let preferences = Arc::new(Mutex::new((initial.state.preferences.clone(), 0_u64)));
         let stopped = Arc::new(AtomicBool::new(false));
         let (sample_tx, sample_rx) = mpsc::sync_channel(1);
         let sampler_stopped = stopped.clone();
@@ -49,15 +49,14 @@ impl Runtime {
             .spawn(move || {
                 let mut monitor = Monitor::new(NativeSource::new());
                 while !sampler_stopped.load(Ordering::Relaxed) {
-                    let Ok(prefs) = sampler_preferences.lock().map(|prefs| {
-                        let mut settings = prefs.0.clone();
-                        settings.capture_activity &= prefs.1;
-                        settings
-                    }) else {
+                    let Ok((generation, prefs)) = sampler_preferences
+                        .lock()
+                        .map(|settings| (settings.1, settings.0.clone()))
+                    else {
                         break;
                     };
                     let sample = monitor.poll(&prefs);
-                    let _ = sample_tx.try_send((stamp(), sample));
+                    let _ = sample_tx.try_send((stamp(), generation, sample));
                     thread::sleep(Duration::from_secs(1));
                 }
             })
@@ -91,6 +90,7 @@ impl Runtime {
                     {
                         Ok(Message::Command(command, reply)) => {
                             let result = engine.dispatch(command, stamp());
+                            refresh_sampler_preferences(&preferences, &engine.snapshot());
                             if let Some(reply) = reply {
                                 let _ = reply.send(result.map(|_| engine.snapshot()));
                             }
@@ -108,13 +108,16 @@ impl Runtime {
                     }
                     if Instant::now() >= deadline {
                         let now = stamp();
+                        let generation = preferences.lock().map(|settings| settings.1).ok();
                         let sample = sample_rx
                             .try_iter()
                             .last()
-                            .filter(|(observed, _)| {
-                                now.monotonic_ms.saturating_sub(observed.monotonic_ms) <= 2_000
+                            .filter(|(observed, observed_generation, _)| {
+                                Some(*observed_generation) == generation
+                                    && now.monotonic_ms.saturating_sub(observed.monotonic_ms)
+                                        <= 2_000
                             })
-                            .map(|(_, sample)| sample);
+                            .map(|(_, _, sample)| sample);
                         let _ = engine.tick(now, sample);
                         deadline = Instant::now() + Duration::from_secs(1);
                     }
@@ -127,13 +130,7 @@ impl Runtime {
                             let _ = alert_tx.send(alert);
                         }
                     }
-                    if let Ok(mut prefs) = preferences.lock() {
-                        *prefs = (
-                            snapshot.state.preferences.clone(),
-                            snapshot.state.timer.phase() == pomy_core::Phase::Running
-                                && snapshot.state.timer.mode() == pomy_core::Mode::Focus,
-                        );
-                    }
+                    refresh_sampler_preferences(&preferences, &snapshot);
                     snapshot_tx.send_replace(snapshot);
                     if let Some(wake) = &wake {
                         wake();
@@ -194,6 +191,18 @@ impl Runtime {
                 .map_err(|_| "Session service failed during shutdown")?;
         }
         result
+    }
+}
+
+fn refresh_sampler_preferences(
+    shared: &Arc<Mutex<(pomy_core::Preferences, u64)>>,
+    snapshot: &Snapshot,
+) {
+    if let Ok(mut current) = shared.lock()
+        && current.0 != snapshot.state.preferences
+    {
+        current.0 = snapshot.state.preferences.clone();
+        current.1 = current.1.wrapping_add(1);
     }
 }
 

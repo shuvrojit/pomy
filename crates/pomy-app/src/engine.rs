@@ -7,6 +7,13 @@ use pomy_storage::Store;
 use std::{path::Path, sync::Arc};
 use uuid::Uuid;
 
+fn capture_changed(a: &pomy_core::Preferences, b: &pomy_core::Preferences) -> bool {
+    a.capture_activity != b.capture_activity
+        || a.capture_titles != b.capture_titles
+        || a.excluded_apps != b.excluded_apps
+        || a.idle_minutes != b.idle_minutes
+}
+
 #[derive(Clone, Debug)]
 pub enum Command {
     Start,
@@ -90,6 +97,10 @@ pub enum Command {
         path: std::path::PathBuf,
         query: pomy_core::HistoryQuery,
     },
+    ExportUsageCsv {
+        path: std::path::PathBuf,
+        query: pomy_core::HistoryQuery,
+    },
     DeleteHistory,
     DeleteAll,
 }
@@ -98,6 +109,8 @@ pub enum Command {
 pub struct Snapshot {
     pub state: AppState,
     pub history: Arc<Vec<Session>>,
+    pub usage: Arc<Vec<pomy_core::UsageInterval>>,
+    pub current_usage: Option<pomy_core::UsageInterval>,
     pub error: Option<String>,
     pub notice: Option<String>,
     pub capabilities: Capabilities,
@@ -117,6 +130,7 @@ pub struct AutoBackupStatus {
 pub struct Engine {
     state: AppState,
     history: Arc<Vec<Session>>,
+    usage: crate::usage::Usage,
     store: Store,
     pending: Vec<Session>,
     pending_log_edit: Option<Uuid>,
@@ -142,11 +156,13 @@ impl Engine {
         let pending = state.timer.take_finished();
         store.commit(&state, &pending).map_err(|e| e.to_string())?;
         let history = Arc::new(store.sessions().map_err(|e| e.to_string())?);
+        let usage = crate::usage::Usage::new(store.usage().map_err(|e| e.to_string())?);
         let mut auto_backup = crate::auto_backup::AutoBackup::open(path.as_ref());
         auto_backup.configure(&state.preferences.auto_backup);
         Ok(Self {
             state,
             history,
+            usage,
             store,
             pending: Vec::new(),
             pending_log_edit: None,
@@ -167,6 +183,8 @@ impl Engine {
         Snapshot {
             state: self.state.clone(),
             history: self.history.clone(),
+            usage: self.usage.history.clone(),
+            current_usage: self.usage.current.clone(),
             error: self.error.clone(),
             notice: self.notice.clone(),
             capabilities: self.capabilities.clone(),
@@ -179,6 +197,7 @@ impl Engine {
     }
     pub fn dispatch(&mut self, command: Command, now: Stamp) -> Result<(), String> {
         self.notice = None;
+        self.usage.advance(now);
         let result = self.apply(command, now);
         if let Err(error) = &result {
             self.notice = Some(error.clone());
@@ -197,8 +216,12 @@ impl Engine {
         }
         match command {
             Command::DesktopEvent(event) => match event {
-                pomy_platform::DesktopEvent::Pause(reason) => self.state.timer.pause(now, reason),
+                pomy_platform::DesktopEvent::Pause(reason) => {
+                    self.state.timer.pause(now, reason);
+                    self.usage.observe(now, None);
+                }
                 pomy_platform::DesktopEvent::LockChanged(locked) => {
+                    self.usage.observe(now, None);
                     self.event_locked = locked;
                     if locked == Some(true) {
                         self.state.timer.pause(now, PauseReason::Locked);
@@ -328,6 +351,9 @@ impl Engine {
                 candidate
                     .timer
                     .observe(Activity::Unknown("Preferences changed".into()), now);
+                if capture_changed(&self.state.preferences, &candidate.preferences) {
+                    self.usage.observe(now, None);
+                }
                 self.state = candidate;
             }
             Command::SaveDailyLog {
@@ -391,6 +417,9 @@ impl Engine {
                         .observe(Activity::Unknown("Preferences changed".into()), now);
                 }
                 candidate.validate()?;
+                if capture_changed(&self.state.preferences, &candidate.preferences) {
+                    self.usage.observe(now, None);
+                }
                 self.state = candidate;
             }
             Command::RetrySave => {}
@@ -406,6 +435,7 @@ impl Engine {
                     return Err("Backup exceeds the 256 MiB import limit".into());
                 }
                 let json = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+                self.persist(now)?;
                 let result = self.store.restore_json(&json).map_err(|e| e.to_string())?;
                 self.reload()?;
                 self.notice = Some(format!(
@@ -420,10 +450,24 @@ impl Engine {
                 self.notice = Some(format!("CSV saved to {}", path.display()));
                 return Ok(());
             }
+            Command::ExportUsageCsv { path, query } => {
+                self.persist(now)?;
+                let usage: Vec<_> = self
+                    .usage
+                    .history
+                    .iter()
+                    .chain(self.usage.current.iter())
+                    .cloned()
+                    .collect();
+                let bytes = crate::data::usage_csv(&self.state, &query.select_usage(&usage))?;
+                crate::data::write_export(&path, &bytes, "csv")?;
+                self.notice = Some(format!("Application usage saved to {}", path.display()));
+                return Ok(());
+            }
             Command::DeleteHistory => {
                 self.store.delete_history().map_err(|e| e.to_string())?;
                 self.reload()?;
-                self.notice = Some("Session history deleted. Exported backup files are separate and remain where you saved them.".into());
+                self.notice = Some("Session and application usage history deleted. Exported backup files are separate and remain where you saved them.".into());
                 return Ok(());
             }
             Command::DeleteAll => {
@@ -433,6 +477,7 @@ impl Engine {
                 return Ok(());
             }
         }
+        self.usage.context(&self.state.timer);
         self.persist(now)
     }
     pub fn tick(&mut self, now: Stamp, sample: Option<PlatformSample>) -> Result<(), String> {
@@ -452,12 +497,22 @@ impl Engine {
         } else {
             Activity::Unknown("Waiting for an activity observation".into())
         };
+        self.usage.observe(
+            now,
+            (self.error.is_none()
+                && self.state.preferences.capture_activity
+                && self.event_locked != Some(true)
+                && self.locked != Some(true))
+            .then(|| activity.clone()),
+        );
         self.state.timer.observe(activity, now);
+        self.usage.context(&self.state.timer);
         self.pending.extend(self.state.timer.take_finished());
-        if !self.pending.is_empty()
-            || before != self.state.timer.phase()
-            || (self.state.timer.phase() == Phase::Running
-                && now.monotonic_ms.saturating_sub(self.last_checkpoint_ms) >= 5_000)
+        if self.error.is_none()
+            && (!self.pending.is_empty()
+                || before != self.state.timer.phase()
+                || ((self.state.timer.phase() == Phase::Running || self.usage.has_changes())
+                    && now.monotonic_ms.saturating_sub(self.last_checkpoint_ms) >= 5_000))
         {
             self.persist(now)?;
         }
@@ -477,6 +532,7 @@ impl Engine {
     fn reload(&mut self) -> Result<(), String> {
         self.state = self.store.load().map_err(|e| e.to_string())?;
         self.history = Arc::new(self.store.sessions().map_err(|e| e.to_string())?);
+        self.usage = crate::usage::Usage::new(self.store.usage().map_err(|e| e.to_string())?);
         self.pending.clear();
         self.completions.clear();
         self.auto_backup.invalidate();
@@ -486,11 +542,17 @@ impl Engine {
     }
     fn persist(&mut self, now: Stamp) -> Result<(), String> {
         self.pending.extend(self.state.timer.take_finished());
-        if let Err(error) = self.store.commit(&self.state, &self.pending) {
+        if let Err(error) =
+            self.store
+                .commit_with_usage(&self.state, &self.pending, &self.usage.writes())
+        {
             self.state.timer.pause(now, PauseReason::StorageError);
+            self.usage.observe(now, None);
+            self.usage.context(&self.state.timer);
             self.error = Some(error.to_string());
             return Err(error.to_string());
         }
+        self.usage.saved();
         if let Some(edit_id) = self.pending_log_edit.take() {
             self.saved_log_edit = Some(edit_id);
         }

@@ -101,6 +101,58 @@ fn iso(ms: i64) -> String {
         .map(|d| d.to_rfc3339())
         .unwrap_or_else(|| ms.to_string())
 }
+
+pub(crate) fn usage_csv(
+    state: &AppState,
+    usage: &[pomy_core::UsageInterval],
+) -> Result<Vec<u8>, String> {
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer
+        .write_record([
+            "usage_id",
+            "interval_start_utc",
+            "board",
+            "task",
+            "application",
+            "title",
+            "duration_ms",
+            "activity_kind",
+        ])
+        .map_err(|error| error.to_string())?;
+    for row in usage {
+        let board = row
+            .target
+            .as_ref()
+            .and_then(|target| state.boards.board(target.board_id))
+            .map_or("", |board| board.name.as_str());
+        let task = row
+            .target
+            .as_ref()
+            .and_then(|target| target.task_id)
+            .and_then(|id| state.boards.task(id))
+            .map_or("", |task| task.title.as_str());
+        let (app, title, kind) = match &row.activity {
+            Activity::App { name, title } => {
+                (name.as_str(), title.as_deref().unwrap_or(""), "application")
+            }
+            Activity::Idle => ("", "", "idle"),
+            Activity::Unknown(_) => ("", "", "unknown"),
+        };
+        writer
+            .write_record([
+                row.id.to_string(),
+                iso(row.started_at_ms),
+                cell(board),
+                cell(task),
+                cell(app),
+                cell(title),
+                row.duration_ms.to_string(),
+                kind.into(),
+            ])
+            .map_err(|error| error.to_string())?;
+    }
+    writer.into_inner().map_err(|error| error.to_string())
+}
 fn cell(text: &str) -> String {
     if text.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
         format!("'{text}")
