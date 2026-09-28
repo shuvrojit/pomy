@@ -28,9 +28,11 @@ pub enum SessionOutcome {
     InProgress,
     Completed,
     Partial,
+    /// Time entered by the user, without a timer or recorded application activity.
+    Manual,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     pub id: Uuid,
     pub mode: Mode,
@@ -49,7 +51,7 @@ pub struct FocusTarget {
     pub task_id: Option<Uuid>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Allocation {
     pub target: Option<FocusTarget>,
     pub started_at_ms: i64,

@@ -63,6 +63,12 @@ pub enum Command {
         description: String,
         estimate: u32,
     },
+    AddManualTime {
+        id: Uuid,
+        task_id: Uuid,
+        started_at_ms: i64,
+        duration_minutes: u32,
+    },
     FocusTask(Uuid),
     MoveTask {
         id: Uuid,
@@ -333,6 +339,74 @@ impl Engine {
                 .state
                 .boards
                 .edit_task(id, &title, &description, estimate)?,
+            Command::AddManualTime {
+                id,
+                task_id,
+                started_at_ms,
+                duration_minutes,
+            } => {
+                if id.is_nil() {
+                    return Err("Time entry needs a valid identifier".into());
+                }
+                if !(1..=1440).contains(&duration_minutes) {
+                    return Err("Duration must be between 1 and 1440 minutes".into());
+                }
+                let task = self
+                    .state
+                    .boards
+                    .task(task_id)
+                    .ok_or("Task is unavailable")?;
+                if task.archived
+                    || self
+                        .state
+                        .boards
+                        .board(task.board_id)
+                        .is_none_or(|b| b.archived)
+                {
+                    return Err("Restore this task and its board before adding time".into());
+                }
+                let duration_ms = u64::from(duration_minutes) * 60_000;
+                let ended_at_ms = started_at_ms
+                    .checked_add(duration_ms as i64)
+                    .ok_or("Time entry is out of range")?;
+                if ended_at_ms > now.unix_ms {
+                    return Err("The end time must be in the past".into());
+                }
+                let session = Session {
+                    id,
+                    mode: pomy_core::Mode::Focus,
+                    started_at_ms,
+                    ended_at_ms: Some(ended_at_ms),
+                    duration_ms,
+                    outcome: SessionOutcome::Manual,
+                    allocations: vec![pomy_core::Allocation {
+                        target: Some(pomy_core::FocusTarget {
+                            board_id: task.board_id,
+                            task_id: Some(task_id),
+                        }),
+                        started_at_ms,
+                        offset_ms: 0,
+                        duration_ms,
+                    }],
+                    activities: Vec::new(),
+                };
+                self.state.validate_session(&session)?;
+                if self.state.timer.session().is_some_and(|s| s.id == id) {
+                    return Err("This identifier belongs to the current timer session".into());
+                }
+                if let Some(existing) = self
+                    .history
+                    .iter()
+                    .chain(&self.pending)
+                    .find(|s| s.id == id)
+                {
+                    if existing != &session {
+                        return Err("A different time entry already uses this identifier".into());
+                    }
+                } else {
+                    self.pending.push(session);
+                }
+            }
             Command::FocusTask(id) => self.state.focus_task(id, now)?,
             Command::MoveTask {
                 id,

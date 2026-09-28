@@ -1,4 +1,4 @@
-use pomy_core::{Activity, AppState, Session};
+use pomy_core::{Activity, AppState, Session, SessionOutcome};
 use std::{io::Write, path::Path};
 
 pub(crate) fn write_export(path: &Path, bytes: &[u8], extension: &str) -> Result<(), String> {
@@ -72,7 +72,12 @@ pub(crate) fn csv(state: &AppState, sessions: &[Session]) -> Result<Vec<u8>, Str
                         cell(app),
                         cell(title),
                         (until - from).to_string(),
-                        kind.into(),
+                        if session.outcome == SessionOutcome::Manual {
+                            "manual"
+                        } else {
+                            kind
+                        }
+                        .into(),
                     ])
                     .map_err(|e| e.to_string())
             };

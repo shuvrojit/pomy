@@ -14,6 +14,7 @@ pub(super) fn session_card(
         SessionOutcome::Completed => "Completed",
         SessionOutcome::InProgress => "In progress",
         SessionOutcome::Partial => "Partial",
+        SessionOutcome::Manual => "Manual entry",
     };
     let end = session.ended_at_ms.unwrap_or_else(|| {
         session
@@ -44,8 +45,13 @@ pub(super) fn session_card(
                         );
                         ui.label(
                             RichText::new(format!(
-                                "{} recorded focus",
-                                precise_duration(session.duration_ms)
+                                "{} {}",
+                                precise_duration(session.duration_ms),
+                                if session.outcome == SessionOutcome::Manual {
+                                    "manually added"
+                                } else {
+                                    "recorded focus"
+                                }
                             ))
                             .strong(),
                         );
@@ -59,7 +65,11 @@ pub(super) fn session_card(
                         .on_hover_text(tasks);
                     }
                     if session.activities.is_empty() {
-                        ui.weak("No application activity was recorded for this session.");
+                        ui.weak(if session.outcome == SessionOutcome::Manual {
+                            "Time added to this task manually. No application activity is attached."
+                        } else {
+                            "No application activity was recorded for this session."
+                        });
                         return;
                     }
                     let groups = group_intervals(&session.activities);

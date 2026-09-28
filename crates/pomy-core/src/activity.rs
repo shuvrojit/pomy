@@ -17,7 +17,7 @@ impl Default for Activity {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivityInterval {
     pub activity: Activity,
     pub target: Option<FocusTarget>,
