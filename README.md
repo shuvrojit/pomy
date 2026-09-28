@@ -158,8 +158,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   CSV exports unchanged.
 - **Activity:** foreground application tracking has its own sidebar page. View usage
   charts, time attached to tasks versus unassigned time, and the latest observation,
-  including time outside focus sessions. Choose a day, week, or month, filter by
-  board, task, or application, and use **Export application usage CSV** for that view.
+  including time outside focus sessions. Choose **Classify** beside an application
+  to assign a shared class and comma-separated tags; changes apply to its past and
+  future usage. Clear both fields to remove its labels. Choose a day, week, or month,
+  filter by board, task, application, class, tag, assignment, or search, and use
+  **Export application usage CSV** for that view; the export includes class and tags.
   Activity and History remember their own date ranges and filters independently.
   The page shows whether tracking is on or off. **Tracking settings** opens the
   **Activity** section in Settings: switch **Enable activity tracking** on or off,

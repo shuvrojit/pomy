@@ -2,19 +2,22 @@ use super::super::history::charts;
 use super::local_time;
 use crate::{Command, Snapshot};
 use eframe::egui::{self, RichText};
-use pomy_core::{Activity, HistoryQuery, UsageInterval};
+use pomy_core::{Activity, UsageInterval, UsageQuery};
 use std::collections::BTreeMap;
 
 pub(super) fn show(
     ui: &mut egui::Ui,
     snapshot: &Snapshot,
-    query: &HistoryQuery,
+    query: &UsageQuery,
     colors: charts::Colors,
     commands: &mut Vec<Command>,
-) {
-    let mut selected = query.select_usage(&snapshot.usage);
+) -> Option<String> {
+    let mut selected = query.select(&snapshot.usage, &snapshot.state.application_labels);
     if let Some(current) = &snapshot.current_usage {
-        selected.extend(query.select_usage(std::slice::from_ref(current)));
+        selected.extend(query.select(
+            std::slice::from_ref(current),
+            &snapshot.state.application_labels,
+        ));
     }
     let apps: Vec<_> = selected
         .iter()
@@ -39,6 +42,7 @@ pub(super) fn show(
         }
     }
     let width = ui.available_width();
+    let mut selected_app = None;
     charts::panel(ui, width, colors, |ui| {
         ui.label(RichText::new("Application usage").size(16.0).strong());
         ui.label(
@@ -52,23 +56,33 @@ pub(super) fn show(
                 .set_file_name("pomy-application-usage.csv")
                 .save_file()
         {
-            commands.push(Command::ExportUsageCsv {
+            commands.push(Command::ExportFilteredUsageCsv {
                 path,
                 query: query.clone(),
             });
         }
         ui.add_space(8.0);
         if apps.is_empty() {
-            ui.label("No application usage recorded for this view.");
-            ui.label(
-                    RichText::new(if snapshot.state.preferences.capture_activity {
-                        "No application observations in this range. Try another date or check desktop capabilities in Settings."
-                    } else {
-                        "Enable application usage recording in Settings to collect future activity."
-                    })
-                    .size(12.0)
-                    .color(colors.muted),
-                );
+            let filtered = query.history.board_id.is_some()
+                || query.history.task_id.is_some()
+                || query.history.app.is_some()
+                || !query.search.trim().is_empty()
+                || query.class != pomy_core::ActivityLabelFilter::All
+                || query.tag != pomy_core::ActivityLabelFilter::All
+                || query.assignment != pomy_core::UsageAssignment::All;
+            ui.label(if filtered {
+                "No application usage matches these filters."
+            } else {
+                "No application usage recorded for this view."
+            });
+            let explanation = if filtered {
+                "Clear filters or choose a different date range to see other activity."
+            } else if snapshot.state.preferences.capture_activity {
+                "No application observations in this range. Try another date or check desktop capabilities in Settings."
+            } else {
+                "Enable application usage recording in Settings to collect future activity."
+            };
+            ui.label(RichText::new(explanation).size(12.0).color(colors.muted));
             return;
         }
 
@@ -109,7 +123,7 @@ pub(super) fn show(
                 by_app
                     .keys()
                     .nth(mark.value as usize)
-                    .cloned()
+                    .map(|name| short_app_label(name))
                     .unwrap_or_default()
             })
             .y_axis_formatter(|mark, _| {
@@ -130,7 +144,50 @@ pub(super) fn show(
             .max_by_key(|interval| interval.started_at_ms)
             .unwrap();
         latest_details(ui, latest, snapshot, colors);
+
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(RichText::new("Applications").strong());
+        for (name, ms) in &by_app {
+            let labels = snapshot.state.application_labels.get(name);
+            ui.horizontal_wrapped(|ui| {
+                ui.add_sized(
+                    [150.0, 22.0],
+                    egui::Label::new(RichText::new(name).strong()).truncate(),
+                )
+                .on_hover_text(name);
+                ui.label(RichText::new(usage_duration(*ms)).color(colors.muted));
+                if let Some(class) = labels.and_then(|labels| labels.class.as_deref()) {
+                    ui.add(
+                        egui::Label::new(RichText::new(class).size(11.0).color(colors.muted))
+                            .truncate(),
+                    )
+                    .on_hover_text(class);
+                }
+                if let Some(labels) = labels {
+                    for tag in &labels.tags {
+                        ui.add(
+                            egui::Label::new(RichText::new(tag).size(11.0).color(colors.muted))
+                                .truncate(),
+                        )
+                        .on_hover_text(tag);
+                    }
+                }
+                let button = ui.button("Classify");
+                button.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Button,
+                        true,
+                        format!("Classify {name}"),
+                    )
+                });
+                if button.clicked() {
+                    selected_app = Some(name.clone());
+                }
+            });
+        }
     });
+    selected_app
 }
 
 fn metric(ui: &mut egui::Ui, title: &str, ms: u64, colors: charts::Colors) {
@@ -195,5 +252,15 @@ fn usage_duration(ms: u64) -> String {
         let hours = ms / 3_600_000;
         let minutes = ms / 60_000 % 60;
         format!("{hours} h {minutes} min")
+    }
+}
+
+fn short_app_label(name: &str) -> String {
+    let mut chars = name.chars();
+    let shortened: String = chars.by_ref().take(16).collect();
+    if chars.next().is_some() {
+        format!("{shortened}…")
+    } else {
+        shortened
     }
 }

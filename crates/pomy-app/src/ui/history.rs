@@ -87,6 +87,31 @@ impl HistoryView {
         snapshot: &Snapshot,
         apps: &std::collections::BTreeSet<String>,
     ) -> HistoryQuery {
+        self.filters_impl(ui, snapshot, apps, true)
+    }
+
+    pub(in crate::ui) fn filters_for_activity(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        apps: &std::collections::BTreeSet<String>,
+    ) -> HistoryQuery {
+        self.filters_impl(ui, snapshot, apps, false)
+    }
+
+    pub(in crate::ui) fn clear_selection_filters(&mut self) {
+        self.board = None;
+        self.task = None;
+        self.app = None;
+    }
+
+    fn filters_impl(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        apps: &std::collections::BTreeSet<String>,
+        show_clear_button: bool,
+    ) -> HistoryQuery {
         ui.horizontal_wrapped(|ui| {
             for (period, label) in [
                 (Period::Day, "Day"),
@@ -209,7 +234,8 @@ impl HistoryView {
                         Some(self.app.clone().unwrap_or("All applications".into()));
                     info
                 });
-            if (self.board.is_some() || self.task.is_some() || self.app.is_some())
+            if show_clear_button
+                && (self.board.is_some() || self.task.is_some() || self.app.is_some())
                 && ui.button("Clear filters").clicked()
             {
                 self.board = None;

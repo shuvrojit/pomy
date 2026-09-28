@@ -144,6 +144,102 @@ fn activity_has_its_own_destination_in_both_sidebar_sizes() {
 }
 
 #[test]
+fn activity_exposes_application_class_filter_and_classification_action() {
+    use pomy::Command;
+    use pomy_core::{Activity, Preferences};
+    use pomy_platform::{Capabilities, PlatformSample};
+
+    let directory = tempfile::tempdir().unwrap();
+    let start = chrono::TimeZone::from_local_datetime(
+        &Local,
+        &Local::now().date_naive().and_hms_opt(12, 0, 0).unwrap(),
+    )
+    .single()
+    .unwrap()
+    .timestamp_millis();
+    let at = |seconds: u64| Stamp {
+        unix_ms: start + seconds as i64 * 1_000,
+        monotonic_ms: seconds * 1_000,
+    };
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine
+        .dispatch(
+            Command::Preferences(Preferences {
+                capture_activity: true,
+                ..Default::default()
+            }),
+            at(0),
+        )
+        .unwrap();
+    let sample = |name: &str| {
+        Some(PlatformSample {
+            activity: Activity::App {
+                name: name.into(),
+                title: None,
+            },
+            locked: Some(false),
+            capabilities: Capabilities::default(),
+        })
+    };
+    engine.tick(at(0), sample("Editor")).unwrap();
+    engine.tick(at(5), sample("Browser")).unwrap();
+    engine.tick(at(10), sample("Browser")).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(760.0, 560.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                for command in state.0.show(ui, &state.1.snapshot()) {
+                    state.1.dispatch(command, at(10)).unwrap();
+                }
+            },
+            (UiState::default(), engine),
+        );
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, "Activity")
+        .click();
+    harness.run();
+    harness.get_by_label("Class filter");
+    harness.get_by_label("Classify Editor").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Classify Editor").click();
+    harness.run();
+    harness.get_by_label("Labels apply to all past and future activity for this application.");
+    harness.get_by_label("Class").click();
+    harness.run();
+    harness.get_by_label("Class").type_text("Development");
+    harness.run();
+    harness.get_by_label("Tags").click();
+    harness.run();
+    harness.get_by_label("Tags").type_text("coding, focus");
+    harness.run();
+    assert_eq!(
+        harness.get_by_label("Class").value().as_deref(),
+        Some("Development")
+    );
+    assert_eq!(
+        harness.get_by_label("Tags").value().as_deref(),
+        Some("coding, focus")
+    );
+    harness.get_by_label("Save labels").click();
+    harness.run();
+    let labels = &harness.state().1.snapshot().state.application_labels["Editor"];
+    assert_eq!(labels.class.as_deref(), Some("Development"));
+    assert_eq!(labels.tags, ["coding", "focus"]);
+
+    harness.get_by_label("Class filter").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Class filter").click();
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, "Development")
+        .click();
+    harness.run();
+    harness.get_by_label("Application usage").scroll_to_me();
+    harness.run();
+    harness.get_by_label("Recorded application usage: 5 s");
+}
+
+#[test]
 fn activity_explains_application_usage_when_no_intervals_are_recorded() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = Harness::builder()
@@ -362,7 +458,7 @@ fn activity_includes_usage_recorded_outside_focus_sessions() {
     harness.run();
     harness.get_by_label("Application filter").click();
     harness.run();
-    harness.get_by_label("Browser");
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Browser");
     harness.get_by_label("All applications").click();
     harness.run();
     let usage_heading = harness.get_by_label("Application usage");
@@ -390,7 +486,7 @@ fn activity_includes_usage_recorded_outside_focus_sessions() {
     let today = Local::now().date_naive();
     let yesterday_label = today.pred_opt().unwrap().format("%A, %d %B %Y").to_string();
     harness.get_by_label(&yesterday_label);
-    harness.get_by_label("No application usage recorded for this view.");
+    harness.get_by_label("No application usage matches these filters.");
 
     harness.get_by_label("History").click();
     harness.run();
