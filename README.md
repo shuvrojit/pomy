@@ -305,6 +305,23 @@ still required. See [validation](docs/VALIDATION.md) for the exact boundary.
 
 ## Build and test
 
+Performance measurements and their limits are recorded in
+[the benchmark report](docs/PERFORMANCE.md). The repeatable CPU and private-desktop
+benchmarks use synthetic data:
+
+```sh
+cargo build -p pomy --example ui_benchmark --release --locked --target-dir target/release-build -j 2
+mkdir -p artifacts/performance
+target/release-build/release/examples/ui_benchmark artifacts/performance/ui.json
+target/release-build/release/examples/ui_benchmark --fixture artifacts/performance/fixture large
+dbus-run-session -- python3 scripts/benchmark-native.py --binary target/release-build/release/pomy --fixture artifacts/performance/fixture --output artifacts/performance/native.json --repeats 3
+```
+
+Build the release app with `make build` first if needed. Run the two benchmarks
+sequentially after compilation finishes. The fixture command refuses to overwrite
+an existing database; reuse an earlier fixture or choose a new path. Native runs
+need `sway`, `swaymsg`, `grim`, `wtype`, Python 3.11+, and software OpenGL support.
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
