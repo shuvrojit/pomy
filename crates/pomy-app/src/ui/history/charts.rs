@@ -4,18 +4,18 @@ use eframe::egui::{self, Color32, RichText};
 use pomy_core::{Activity, HistoryQuery, Report, Session};
 use std::collections::BTreeMap;
 
-pub(super) const BLUE: Color32 = Color32::from_rgb(65, 145, 247);
+pub(in crate::ui) const BLUE: Color32 = Color32::from_rgb(65, 145, 247);
 
 #[derive(Clone, Copy)]
-pub(super) struct Colors {
-    pub surface: Color32,
-    pub border: Color32,
-    pub text: Color32,
-    pub muted: Color32,
+pub(in crate::ui) struct Colors {
+    pub(in crate::ui) surface: Color32,
+    pub(in crate::ui) border: Color32,
+    pub(in crate::ui) text: Color32,
+    pub(in crate::ui) muted: Color32,
 }
 
 impl Colors {
-    pub fn new(dark: bool) -> Self {
+    pub(in crate::ui) fn new(dark: bool) -> Self {
         if dark {
             Self {
                 surface: Color32::from_rgb(32, 34, 38),
@@ -33,7 +33,7 @@ impl Colors {
         }
     }
 
-    pub fn apply(self, ui: &mut egui::Ui) {
+    pub(in crate::ui) fn apply(self, ui: &mut egui::Ui) {
         let visuals = ui.visuals_mut();
         visuals.override_text_color = Some(self.text);
         visuals.weak_text_color = Some(self.muted);
@@ -50,7 +50,7 @@ impl Colors {
     }
 }
 
-pub(super) fn panel(
+pub(in crate::ui) fn panel(
     ui: &mut egui::Ui,
     width: f32,
     colors: Colors,

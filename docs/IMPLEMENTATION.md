@@ -35,8 +35,8 @@ out of assertions. Scaffolding and documentation do not need artificial tests.
    adapters, Wayland idle protocol, native sleep/session events, tray, notifications/sound,
    per-user login launch, and native or portal-approved global shortcut.
 5. **Reports and data management:** daily/weekly/monthly history, calendar, app/task/board
-   filtering, focus ratio and coverage, continuous application usage, session and usage CSV,
-   JSON backup/restore, and deletion.
+   filtering, focus ratio and coverage, a separate Activity page for continuous application
+   usage, session and usage CSV, JSON backup/restore, and deletion.
 6. **Delivery:** native GUI interaction tests and isolated Linux rendering, DEB/AppImage
    packaging, NSIS/app/DMG recipes, CI workflows, documentation, and final validation.
 

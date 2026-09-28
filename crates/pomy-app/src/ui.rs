@@ -4,6 +4,7 @@ use pomy_core::{Mode, Phase, Theme};
 mod boards;
 mod clipboard;
 use clipboard::copy_button;
+mod activity;
 mod history;
 mod logger;
 mod navigation;
@@ -14,12 +15,13 @@ mod timer;
 
 const ACCENT: Color32 = Color32::from_rgb(190, 76, 49);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Page {
     #[default]
     Timer,
     Boards,
     History,
+    Activity,
     Logger,
     Notes,
     Settings,
@@ -52,6 +54,7 @@ pub struct UiState {
     saved_schedule: Option<pomy_core::TimerSettings>,
     desktop_details_open: bool,
     history: history::HistoryView,
+    activity: activity::ActivityView,
     logger: logger::LogView,
     notes: notes::NotesView,
     confirmation: Option<(String, Command)>,
@@ -127,20 +130,23 @@ impl UiState {
                         self.editor = Some(task_editor::TaskEditor::new(task));
                     }
                 } else {
-                    egui::ScrollArea::vertical().show(ui, |ui| match self.page {
-                        Page::Timer => self.timer(ui, snapshot, &mut commands),
-                        Page::Boards => self.boards(ui, snapshot, &mut commands),
-                        Page::History => self.history.show(ui, snapshot, &mut commands),
-                        Page::Notes => {
-                            if let Some(id) = self.notes.show_list(ui, snapshot) {
-                                self.confirmation = Some((
-                                    "Delete this quick note? This cannot be undone.".into(),
-                                    Command::DeleteQuickNote(id),
-                                ));
+                    ui.push_id(self.page, |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| match self.page {
+                            Page::Timer => self.timer(ui, snapshot, &mut commands),
+                            Page::Boards => self.boards(ui, snapshot, &mut commands),
+                            Page::History => self.history.show(ui, snapshot, &mut commands),
+                            Page::Activity => self.activity.show(ui, snapshot, &mut commands),
+                            Page::Notes => {
+                                if let Some(id) = self.notes.show_list(ui, snapshot) {
+                                    self.confirmation = Some((
+                                        "Delete this quick note? This cannot be undone.".into(),
+                                        Command::DeleteQuickNote(id),
+                                    ));
+                                }
                             }
-                        }
-                        Page::Logger => unreachable!(),
-                        Page::Settings => unreachable!(),
+                            Page::Logger => unreachable!(),
+                            Page::Settings => unreachable!(),
+                        })
                     });
                 }
             });

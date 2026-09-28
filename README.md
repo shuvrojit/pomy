@@ -143,13 +143,10 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   for a week or month; hover for values or read the open **Chart data** section. An activity
   donut separates non-distracting, distracting, idle, and unknown time. Ranked
   application bars show where time went; select a bar to filter the dashboard.
-  The separate **Application usage** card charts foreground application time recorded
-  while Pomy is running, including outside focus sessions, and shows time attached to
-  tasks versus unassigned time. Its latest-use details and **Export application usage
-  CSV** use the same date, board, task, and app filters as the focus charts. These
-  records do not change focus time, focus ratio, or coverage. **Clear filters** resets
-  the filters. Calendar, task estimates, session timelines, and breaks appear in cards below
-  the charts, with every section and session expanded by default. Select a calendar
+  Date, board, task, and app filters apply to the focus charts and CSV export.
+  **Clear filters** resets the filters. Calendar, task estimates, session timelines,
+  and breaks appear in cards below the charts, with every section and session
+  expanded by default. Select a calendar
   day to view its activity; task bars compare focus in the selected range with the
   task's total estimate. Sections can still be collapsed. Breaks follow the date range
   only. Dates use local time, and pauses are excluded. Cards adapt to narrow windows
@@ -159,6 +156,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   separate. **Show individual records** reveals the original time spans. Long titles
   are shortened with their full text on hover, and grouping leaves saved history and
   CSV exports unchanged.
+- **Activity:** foreground application tracking has its own sidebar page. View usage
+  charts, time attached to tasks versus unassigned time, and the latest observation,
+  including time outside focus sessions. Choose a day, week, or month, filter by
+  board, task, or application, and use **Export application usage CSV** for that view.
+  Activity and History remember their own date ranges and filters independently.
 - **Settings:** edit controls directly in a single scrolling form. **Save changes**
   applies preference and timer edits together; **Discard changes** restores the saved
   values. The save bar stays visible while you scroll. Timer controls are locked
@@ -245,7 +247,7 @@ lock pauses focus and suppresses collection. Capture uses documented OS metadata
 and compositor IPC. It does not read another process's memory, capture screenshots,
 record keystrokes, or infer projects from titles.
 
-Application usage has its own Analytics card and CSV export. Its date, board, task, and
+Application usage has its own **Activity** page and CSV export. Its date, board, task, and
 application filters are independent of focus accounting: the existing focus summaries,
 focus ratio, and coverage continue to describe focus sessions. Existing session activity
 is not backfilled into application usage records.

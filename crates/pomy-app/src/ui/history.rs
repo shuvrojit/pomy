@@ -1,7 +1,6 @@
-mod charts;
+pub(super) mod charts;
 mod details;
 mod timeline;
-mod usage;
 
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
@@ -49,6 +48,45 @@ impl HistoryView {
         ui.label(egui::RichText::new("Analytics").size(28.0).strong());
         ui.label(egui::RichText::new("See where your time went.").color(colors.muted));
         ui.add_space(10.0);
+        let apps = session_apps(snapshot);
+        let query = self.filters(ui, snapshot, &apps);
+        let (start, end) = self.dates();
+        let sessions = query.select(&snapshot.history);
+        let report =
+            Report::from_sessions(&sessions, &snapshot.state.preferences.distraction_rules);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Export this view as CSV").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name("pomy-history.csv")
+                    .save_file()
+            {
+                commands.push(Command::ExportCsv {
+                    path,
+                    query: query.clone(),
+                });
+            }
+            ui.small("Dates use this computer's local time zone.");
+        });
+        ui.add_space(12.0);
+        charts::summary(ui, &report, sessions.len(), colors);
+        ui.add_space(6.0);
+        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
+        ui.add_space(6.0);
+        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
+            self.app = Some(app);
+            ui.ctx().request_repaint();
+        }
+        ui.add_space(12.0);
+        self.details(ui, snapshot, &query, &sessions, colors);
+    }
+
+    pub(in crate::ui) fn filters(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        apps: &std::collections::BTreeSet<String>,
+    ) -> HistoryQuery {
         ui.horizontal_wrapped(|ui| {
             for (period, label) in [
                 (Period::Day, "Day"),
@@ -150,23 +188,6 @@ impl HistoryView {
                     );
                     info
                 });
-            let mut apps: std::collections::BTreeSet<_> = snapshot
-                .history
-                .iter()
-                .flat_map(|s| &s.activities)
-                .filter_map(|a| {
-                    if let Activity::App { name, .. } = &a.activity {
-                        Some(name)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            for interval in snapshot.usage.iter().chain(snapshot.current_usage.iter()) {
-                if let Activity::App { name, .. } = &interval.activity {
-                    apps.insert(name);
-                }
-            }
             egui::ComboBox::from_id_salt("history_app")
                 .width(145.0)
                 .truncate()
@@ -197,43 +218,13 @@ impl HistoryView {
             }
         });
         let (start, end) = self.dates();
-        let query = HistoryQuery {
+        HistoryQuery {
             start_ms: midnight(start),
             end_ms: midnight(end),
             board_id: self.board,
             task_id: self.task,
             app: self.app.clone(),
-        };
-        let sessions = query.select(&snapshot.history);
-        let report =
-            Report::from_sessions(&sessions, &snapshot.state.preferences.distraction_rules);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Export this view as CSV").clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("CSV", &["csv"])
-                    .set_file_name("pomy-history.csv")
-                    .save_file()
-            {
-                commands.push(Command::ExportCsv {
-                    path,
-                    query: query.clone(),
-                });
-            }
-            ui.small("Dates use this computer's local time zone.");
-        });
-        ui.add_space(12.0);
-        charts::summary(ui, &report, sessions.len(), colors);
-        ui.add_space(6.0);
-        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
-        ui.add_space(6.0);
-        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
-            self.app = Some(app);
-            ui.ctx().request_repaint();
         }
-        ui.add_space(12.0);
-        self.usage(ui, snapshot, &query, colors, commands);
-        ui.add_space(12.0);
-        self.details(ui, snapshot, &query, &sessions, colors);
     }
     fn dates(&self) -> (NaiveDate, NaiveDate) {
         match self.period {
@@ -266,6 +257,18 @@ impl HistoryView {
     }
 }
 
+fn session_apps(snapshot: &Snapshot) -> std::collections::BTreeSet<String> {
+    snapshot
+        .history
+        .iter()
+        .flat_map(|s| &s.activities)
+        .filter_map(|a| match &a.activity {
+            Activity::App { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 pub(super) fn duration(ms: u64) -> String {
     if ms < 60_000 {
         format!("{} s", ms / 1_000)
@@ -279,13 +282,6 @@ fn percent(value: Option<f64>) -> String {
     value
         .map(|v| format!("{v:.0}%"))
         .unwrap_or_else(|| "—".into())
-}
-fn local_time(ms: i64) -> String {
-    Local
-        .timestamp_millis_opt(ms)
-        .single()
-        .map(|d| d.format("%H:%M:%S").to_string())
-        .unwrap_or_else(|| "Unknown time".into())
 }
 fn local_date_time(ms: i64) -> String {
     Local

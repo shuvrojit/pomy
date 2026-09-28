@@ -103,6 +103,7 @@ impl UiState {
                             (Page::Timer, "Timer", Icon::Timer),
                             (Page::Boards, "Boards", Icon::Boards),
                             (Page::History, "History", Icon::History),
+                            (Page::Activity, "Activity", Icon::Activity),
                             (Page::Logger, "Logger", Icon::Logger),
                             (Page::Notes, "Notes", Icon::Notes),
                             (Page::Settings, "Settings", Icon::Settings),
@@ -342,7 +343,13 @@ fn navigation_item(
     collapsed: bool,
     palette: &Palette,
 ) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    let height = if ui.ctx().content_rect().height() < 650.0 {
+        32.0
+    } else {
+        38.0
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, label));
     let fill = if selected {
         palette.selected
@@ -393,6 +400,7 @@ enum Icon {
     Timer,
     Boards,
     History,
+    Activity,
     Logger,
     Notes,
     Settings,
@@ -431,6 +439,19 @@ impl Icon {
                 for (x, height) in [(-4.0, 3.0), (0.0, 7.0), (4.0, 5.0)] {
                     painter.line_segment([point(x, 4.0), point(x, 4.0 - height)], stroke);
                 }
+            }
+            Self::Activity => {
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(-8.0, 0.0),
+                        point(-4.0, 0.0),
+                        point(-1.5, -6.0),
+                        point(2.0, 6.0),
+                        point(4.5, 0.0),
+                        point(8.0, 0.0),
+                    ],
+                    stroke,
+                ));
             }
             Self::Settings => {
                 for (y, knob) in [(-5.0, -2.0), (0.0, 3.0), (5.0, -1.0)] {
