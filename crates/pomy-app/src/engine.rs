@@ -90,6 +90,10 @@ pub enum Command {
         preferences: pomy_core::Preferences,
         schedule: Option<TimerSettings>,
     },
+    SetApplicationLabels {
+        application: String,
+        labels: pomy_core::ApplicationLabels,
+    },
     RetrySave,
     ExportBackup(std::path::PathBuf),
     RestoreBackup(std::path::PathBuf),
@@ -100,6 +104,10 @@ pub enum Command {
     ExportUsageCsv {
         path: std::path::PathBuf,
         query: pomy_core::HistoryQuery,
+    },
+    ExportFilteredUsageCsv {
+        path: std::path::PathBuf,
+        query: pomy_core::UsageQuery,
     },
     DeleteHistory,
     DeleteAll,
@@ -402,6 +410,23 @@ impl Engine {
             Command::DeleteQuickNote(id) => {
                 self.state.quick_notes.remove(&id);
             }
+            Command::SetApplicationLabels {
+                application,
+                labels,
+            } => {
+                if application.trim().is_empty() {
+                    return Err("Application names cannot be empty.".into());
+                }
+                let labels = pomy_core::ApplicationLabels::new(
+                    labels.class.as_deref().unwrap_or_default(),
+                    labels.tags,
+                )?;
+                if labels == pomy_core::ApplicationLabels::default() {
+                    self.state.application_labels.remove(&application);
+                } else {
+                    self.state.application_labels.insert(application, labels);
+                }
+            }
             Command::SaveSettings {
                 preferences,
                 schedule,
@@ -460,6 +485,21 @@ impl Engine {
                     .cloned()
                     .collect();
                 let bytes = crate::data::usage_csv(&self.state, &query.select_usage(&usage))?;
+                crate::data::write_export(&path, &bytes, "csv")?;
+                self.notice = Some(format!("Application usage saved to {}", path.display()));
+                return Ok(());
+            }
+            Command::ExportFilteredUsageCsv { path, query } => {
+                self.persist(now)?;
+                let usage: Vec<_> = self
+                    .usage
+                    .history
+                    .iter()
+                    .chain(self.usage.current.iter())
+                    .cloned()
+                    .collect();
+                let selected = query.select(&usage, &self.state.application_labels);
+                let bytes = crate::data::usage_csv(&self.state, &selected)?;
                 crate::data::write_export(&path, &bytes, "csv")?;
                 self.notice = Some(format!("Application usage saved to {}", path.display()));
                 return Ok(());

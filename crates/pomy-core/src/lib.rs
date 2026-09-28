@@ -9,7 +9,9 @@ mod preferences;
 pub use preferences::*;
 mod history;
 mod usage;
-pub use usage::UsageInterval;
+pub use usage::{
+    ActivityLabelFilter, ApplicationLabels, UsageAssignment, UsageInterval, UsageQuery,
+};
 mod validation;
 pub use history::HistoryQuery;
 
@@ -23,6 +25,8 @@ pub struct AppState {
     pub daily_logs: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub quick_notes: std::collections::BTreeMap<uuid::Uuid, QuickNote>,
+    #[serde(default)]
+    pub application_labels: std::collections::BTreeMap<String, ApplicationLabels>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -40,6 +44,7 @@ impl Default for AppState {
             preferences: Preferences::default(),
             daily_logs: std::collections::BTreeMap::new(),
             quick_notes: std::collections::BTreeMap::new(),
+            application_labels: std::collections::BTreeMap::new(),
         }
     }
 }

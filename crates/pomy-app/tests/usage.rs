@@ -201,7 +201,9 @@ fn application_usage_exports_the_selected_range_including_unassigned_time() {
             "application",
             "title",
             "duration_ms",
-            "activity_kind"
+            "activity_kind",
+            "class",
+            "tags"
         ]
     );
     let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
@@ -215,6 +217,90 @@ fn application_usage_exports_the_selected_range_including_unassigned_time() {
     assert_eq!(&rows[0][6], "1000");
     assert_eq!(&rows[1][4], "Browser");
     assert_eq!(&rows[1][6], "1000");
+}
+
+#[test]
+fn filtered_usage_export_resolves_current_labels_and_preserves_title_privacy() {
+    use pomy_core::{ActivityLabelFilter, ApplicationLabels, UsageAssignment, UsageQuery};
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    engine
+        .dispatch(
+            Command::Preferences(Preferences {
+                capture_activity: true,
+                ..Default::default()
+            }),
+            at(0),
+        )
+        .unwrap();
+    engine.tick(at(0), app("Editor")).unwrap();
+    engine.tick(at(2), app("Browser")).unwrap();
+    engine.tick(at(3), app("Editor")).unwrap();
+    let path = directory.path().join("filtered.csv");
+    // Labels set after recording must apply retroactively, including live usage.
+    engine
+        .dispatch(
+            Command::SetApplicationLabels {
+                application: "Editor".into(),
+                labels: ApplicationLabels::new("=Work", vec!["@Rust".into()]).unwrap(),
+            },
+            at(4),
+        )
+        .unwrap();
+    let query = UsageQuery {
+        history: pomy_core::HistoryQuery {
+            start_ms: at(1).unix_ms,
+            end_ms: at(4).unix_ms,
+            ..Default::default()
+        },
+        search: "editor".into(),
+        class: ActivityLabelFilter::Named("=work".into()),
+        tag: ActivityLabelFilter::Named("@rust".into()),
+        assignment: UsageAssignment::Unassigned,
+    };
+    engine
+        .dispatch(
+            Command::ExportFilteredUsageCsv {
+                path: path.clone(),
+                query: query.clone(),
+            },
+            at(4),
+        )
+        .unwrap();
+    let mut reader = csv::Reader::from_path(&path).unwrap();
+    let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(&rows[0][1], "1970-01-01T00:01:41+00:00");
+    assert_eq!(&rows[1][1], "1970-01-01T00:01:43+00:00");
+    for row in &rows {
+        assert_eq!(&row[4], "Editor");
+        assert_eq!(
+            &row[5], "",
+            "Labels must not enable window-title collection"
+        );
+        assert_eq!(&row[6], "1000");
+        assert_eq!(&row[8], "'=Work");
+        assert_eq!(&row[9], "'@Rust");
+    }
+    engine
+        .dispatch(
+            Command::SetApplicationLabels {
+                application: "Editor".into(),
+                labels: ApplicationLabels::default(),
+            },
+            at(4),
+        )
+        .unwrap();
+    engine
+        .dispatch(
+            Command::ExportFilteredUsageCsv {
+                path: path.clone(),
+                query,
+            },
+            at(4),
+        )
+        .unwrap();
+    assert_eq!(csv::Reader::from_path(path).unwrap().records().count(), 0);
 }
 
 #[test]

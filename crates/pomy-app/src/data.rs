@@ -117,6 +117,8 @@ pub(crate) fn usage_csv(
             "title",
             "duration_ms",
             "activity_kind",
+            "class",
+            "tags",
         ])
         .map_err(|error| error.to_string())?;
     for row in usage {
@@ -138,6 +140,7 @@ pub(crate) fn usage_csv(
             Activity::Idle => ("", "", "idle"),
             Activity::Unknown(_) => ("", "", "unknown"),
         };
+        let labels = state.application_labels.get(app);
         writer
             .write_record([
                 row.id.to_string(),
@@ -148,6 +151,16 @@ pub(crate) fn usage_csv(
                 cell(title),
                 row.duration_ms.to_string(),
                 kind.into(),
+                cell(
+                    labels
+                        .and_then(|labels| labels.class.as_deref())
+                        .unwrap_or(""),
+                ),
+                cell(
+                    &labels
+                        .map(|labels| labels.tags.join("; "))
+                        .unwrap_or_default(),
+                ),
             ])
             .map_err(|error| error.to_string())?;
     }

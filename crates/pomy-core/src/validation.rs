@@ -5,6 +5,12 @@ use std::collections::HashSet;
 impl AppState {
     pub fn validate(&self) -> Result<(), String> {
         self.preferences.validate()?;
+        for (application, labels) in &self.application_labels {
+            if application.trim().is_empty() {
+                return Err("Application names cannot be empty.".into());
+            }
+            labels.validate()?;
+        }
         for date in self.daily_logs.keys() {
             validate_daily_log_date(date)?;
         }
