@@ -170,7 +170,8 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   the timer running.
 - **Settings:** edit controls directly in a single scrolling form. **Save changes**
   applies preference and timer edits together; **Discard changes** restores the saved
-  values. The save bar stays visible while you scroll. Timer controls are locked
+  values. Enable **Reduce motion** under General to show changes instantly instead
+  of animating. The save bar stays visible while you scroll. Timer controls are locked
   during active or paused sessions. **Desktop status** opens a separate diagnostics
   window, and deleting data still requires confirmation.
 - **Logger:** keep a Markdown journal with one entry per day. It opens on today's
@@ -323,6 +324,17 @@ The script starts and stops its own isolated headless compositor. It does not st
 inspect existing applications. Screenshots are written to `artifacts/timer.png`,
 `boards.png`, `history.png`, `logger.png`, and `settings.png`, plus `sidebar-light.png`,
 `sidebar-collapsed-light.png`, and `sidebar-collapsed-dark.png`.
+
+To check page transitions, sidebar resizing, dialogs, and the saved Reduce motion
+setting in a disposable native session:
+
+```sh
+dbus-run-session -- sh scripts/test-motion.sh
+```
+
+Captures are written to `artifacts/motion-demo-<timestamp>/`. Interaction tests also
+check intermediate animation frames, stable page layout, and immediate changes
+with reduced motion enabled.
 
 To inspect populated boards, including long task titles, in both themes and at the
 minimum 760×560 window size:
