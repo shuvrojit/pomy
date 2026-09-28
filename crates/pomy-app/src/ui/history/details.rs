@@ -2,7 +2,7 @@ use super::{HistoryView, Period, charts, duration, local_date_time, midnight, ti
 use crate::Snapshot;
 use chrono::Datelike;
 use eframe::egui::{self, RichText};
-use pomy_core::{HistoryQuery, Mode, Session, SessionOutcome};
+use pomy_core::{HistoryQuery, Mode, Session};
 
 fn section(
     ui: &mut egui::Ui,
@@ -49,19 +49,7 @@ impl HistoryView {
                 ui.weak("No sessions in this view. Try another date range or clear the filters.");
             }
             for session in sessions {
-                let outcome = match session.outcome {
-                    SessionOutcome::Completed => "Completed",
-                    SessionOutcome::InProgress => "In progress",
-                    SessionOutcome::Partial => "Partial session",
-                };
-                egui::CollapsingHeader::new(format!(
-                    "{}  ·  {}  ·  {outcome}",
-                    local_date_time(session.started_at_ms),
-                    duration(session.duration_ms),
-                ))
-                .id_salt(("analytics_session", session.id))
-                .default_open(true)
-                .show(ui, |ui| timeline(ui, session, snapshot));
+                timeline::session_card(ui, session, snapshot, colors);
             }
         });
         section(ui, width, "Break sessions", colors, |ui| {

@@ -1,10 +1,11 @@
 mod charts;
 mod details;
+mod timeline;
 mod usage;
 
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
-use pomy_core::{Activity, HistoryQuery, Report, Session};
+use pomy_core::{Activity, HistoryQuery, Report};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -265,35 +266,6 @@ impl HistoryView {
     }
 }
 
-fn timeline(ui: &mut egui::Ui, session: &Session, snapshot: &Snapshot) {
-    for interval in &session.activities {
-        let label = match &interval.activity {
-            Activity::App { name, title } => format!(
-                "{name}{}",
-                title
-                    .as_ref()
-                    .map(|t| format!(" · {t}"))
-                    .unwrap_or_default()
-            ),
-            Activity::Idle => "Idle".into(),
-            Activity::Unknown(reason) => format!("Unknown · {reason}"),
-        };
-        let task = interval
-            .target
-            .as_ref()
-            .and_then(|t| t.task_id)
-            .and_then(|id| snapshot.state.boards.task(id))
-            .map(|t| t.title.as_str())
-            .unwrap_or("Unassigned");
-        ui.label(format!(
-            "{}   {}   {}   ·   {}",
-            local_time(interval.started_at_ms),
-            duration(interval.duration_ms),
-            label,
-            task
-        ));
-    }
-}
 pub(super) fn duration(ms: u64) -> String {
     if ms < 60_000 {
         format!("{} s", ms / 1_000)

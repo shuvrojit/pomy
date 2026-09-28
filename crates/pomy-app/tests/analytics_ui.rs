@@ -77,7 +77,7 @@ fn analytics_details_are_open_without_expanding_any_section() {
         "09:00 · 1 min",
         "Mon",
         "1 min focused · 25 min estimated",
-        "09:00:00   1 min   Editor   ·   Write the brief",
+        "Editor",
     ] {
         harness.get_by_label(label).scroll_to_me();
         harness.run();

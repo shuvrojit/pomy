@@ -154,6 +154,11 @@ Cargo's parallelism (default: 2). Windows and macOS use the native packages desc
   task's total estimate. Sections can still be collapsed. Breaks follow the date range
   only. Dates use local time, and pauses are excluded. Cards adapt to narrow windows
   and support both themes.
+  Session cards separate app names, window titles, time ranges, and recorded durations.
+  Consecutive matching records form one activity block; pauses and task switches stay
+  separate. **Show individual records** reveals the original time spans. Long titles
+  are shortened with their full text on hover, and grouping leaves saved history and
+  CSV exports unchanged.
 - **Settings:** edit controls directly in a single scrolling form. **Save changes**
   applies preference and timer edits together; **Discard changes** restores the saved
   values. The save bar stays visible while you scroll. Timer controls are locked
