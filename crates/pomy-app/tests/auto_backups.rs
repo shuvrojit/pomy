@@ -104,7 +104,8 @@ fn enabling_writes_restorable_json_and_restart_preserves_interval_schedule() {
     let files = wait_for_backup(&mut engine, 1, &folder);
     assert_eq!(files.len(), 1);
     let backup: serde_json::Value = serde_json::from_slice(&fs::read(&files[0]).unwrap()).unwrap();
-    assert_eq!(backup["version"], 1);
+    assert_eq!(backup["version"], 2);
+    assert_eq!(backup["usage"], serde_json::json!([]));
     assert_eq!(backup["state"]["boards"]["boards"][0]["name"], "Projects");
     let status = engine.snapshot().auto_backup;
     assert!(status.last_success.is_some());

@@ -286,6 +286,15 @@ impl Timer {
     pub fn remaining_ms(&self) -> u64 {
         self.remaining_ms
     }
+    /// Monotonic end of the current running phase, for time-bound task attribution.
+    pub fn running_deadline_ms(&self) -> Option<u64> {
+        (self.phase == Phase::Running)
+            .then(|| {
+                self.last
+                    .map(|last| last.monotonic_ms.saturating_add(self.remaining_ms))
+            })
+            .flatten()
+    }
     pub fn pause_reason(&self) -> Option<PauseReason> {
         self.pause_reason
     }

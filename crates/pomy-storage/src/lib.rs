@@ -1,5 +1,5 @@
 //! Transactional local persistence.
-use pomy_core::{AppState, Phase, Session, SessionOutcome};
+use pomy_core::{AppState, Phase, Session, SessionOutcome, UsageInterval};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -31,6 +31,8 @@ struct Backup {
     version: u32,
     state: AppState,
     sessions: Vec<Session>,
+    #[serde(default)]
+    usage: Vec<UsageInterval>,
 }
 
 pub struct RestoreResult {
@@ -45,17 +47,24 @@ impl Store {
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;",
         )?;
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version > 1 {
+        if version > 2 {
             return Err(Error::Invalid(
                 "This database requires a newer Pomy version".into(),
             ));
         }
         if version == 0 {
             connection.execute_batch("BEGIN IMMEDIATE;
-                CREATE TABLE app_state (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
-                CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at_ms INTEGER NOT NULL, mode TEXT NOT NULL, payload TEXT NOT NULL);
-                CREATE INDEX sessions_started ON sessions(started_at_ms DESC);
+                CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, started_at_ms INTEGER NOT NULL, mode TEXT NOT NULL, payload TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS sessions_started ON sessions(started_at_ms DESC);
                 PRAGMA user_version = 1;
+                COMMIT;")?;
+        }
+        if version < 2 {
+            connection.execute_batch("BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS app_usage (id TEXT PRIMARY KEY, started_at_ms INTEGER NOT NULL, payload TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS app_usage_started ON app_usage(started_at_ms ASC, id);
+                PRAGMA user_version = 2;
                 COMMIT;")?;
         }
         Ok(Self {
@@ -75,9 +84,20 @@ impl Store {
             .unwrap_or_else(|| Ok(AppState::default()))
     }
     pub fn commit(&mut self, state: &AppState, finished: &[Session]) -> Result<()> {
+        self.commit_with_usage(state, finished, &[])
+    }
+    pub fn commit_with_usage(
+        &mut self,
+        state: &AppState,
+        finished: &[Session],
+        usage: &[UsageInterval],
+    ) -> Result<()> {
         state.validate().map_err(Error::Invalid)?;
         for session in finished {
             state.validate_session(session).map_err(Error::Invalid)?;
+        }
+        for interval in usage {
+            state.validate_usage(interval).map_err(Error::Invalid)?;
         }
         let state_json = serde_json::to_string(state)?;
         let transaction = self.connection.transaction()?;
@@ -86,8 +106,19 @@ impl Store {
             transaction.execute("INSERT INTO sessions VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, started_at_ms = excluded.started_at_ms, mode = excluded.mode",
                 params![session.id.to_string(), session.started_at_ms, format!("{:?}", session.mode), serde_json::to_string(session)?])?;
         }
+        for interval in usage {
+            transaction.execute("INSERT INTO app_usage VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, started_at_ms = excluded.started_at_ms",
+                params![interval.id.to_string(), interval.started_at_ms, serde_json::to_string(interval)?])?;
+        }
         transaction.commit()?;
         Ok(())
+    }
+    pub fn usage(&self) -> Result<Vec<UsageInterval>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT payload FROM app_usage ORDER BY started_at_ms ASC, id")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
     }
     pub fn sessions(&self) -> Result<Vec<Session>> {
         let mut statement = self
@@ -98,9 +129,10 @@ impl Store {
     }
     pub fn export_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(&Backup {
-            version: 1,
+            version: 2,
             state: self.load()?,
             sessions: self.sessions()?,
+            usage: self.usage()?,
         })?)
     }
     pub fn delete_history(&mut self) -> Result<()> {
@@ -124,6 +156,7 @@ impl Store {
     fn replace_without_history(&mut self, state: &AppState) -> Result<()> {
         let transaction = self.connection.transaction()?;
         transaction.execute("DELETE FROM sessions", [])?;
+        transaction.execute("DELETE FROM app_usage", [])?;
         transaction.execute("INSERT INTO app_state VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload", [serde_json::to_string(state)?])?;
         transaction.commit()?;
         self.connection
@@ -137,7 +170,7 @@ impl Store {
             ));
         }
         let mut backup: Backup = serde_json::from_str(json)?;
-        if backup.version != 1 {
+        if !matches!(backup.version, 1 | 2) {
             return Err(Error::Invalid("Unsupported backup version".into()));
         }
         if !backup.state.timer.take_finished().is_empty() {
@@ -164,6 +197,16 @@ impl Store {
                 .validate_session(session)
                 .map_err(Error::Invalid)?;
         }
+        let mut usage_ids = std::collections::HashSet::new();
+        for interval in &backup.usage {
+            if !usage_ids.insert(interval.id) {
+                return Err(Error::Invalid("Duplicate usage interval ID".into()));
+            }
+            backup
+                .state
+                .validate_usage(interval)
+                .map_err(Error::Invalid)?;
+        }
         backup.state.timer.recover();
         let previous_backup = self
             .path
@@ -176,6 +219,7 @@ impl Store {
         file.sync_all()?;
         let transaction = self.connection.transaction()?;
         transaction.execute("DELETE FROM sessions", [])?;
+        transaction.execute("DELETE FROM app_usage", [])?;
         transaction.execute("INSERT INTO app_state VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload", [serde_json::to_string(&backup.state)?])?;
         for session in backup.sessions {
             transaction.execute(
@@ -185,6 +229,16 @@ impl Store {
                     session.started_at_ms,
                     format!("{:?}", session.mode),
                     serde_json::to_string(&session)?
+                ],
+            )?;
+        }
+        for interval in backup.usage {
+            transaction.execute(
+                "INSERT INTO app_usage VALUES (?1, ?2, ?3)",
+                params![
+                    interval.id.to_string(),
+                    interval.started_at_ms,
+                    serde_json::to_string(&interval)?
                 ],
             )?;
         }

@@ -1,4 +1,4 @@
-use crate::{Activity, Allocation, Mode, Session};
+use crate::{Activity, Allocation, Mode, Session, UsageInterval};
 use uuid::Uuid;
 
 /// Inclusive start and exclusive end, in UTC milliseconds. Filters operate on
@@ -25,6 +25,41 @@ impl Default for HistoryQuery {
 }
 
 impl HistoryQuery {
+    pub fn select_usage(&self, intervals: &[UsageInterval]) -> Vec<UsageInterval> {
+        intervals
+            .iter()
+            .filter_map(|interval| {
+                if let Some(board_id) = self.board_id
+                    && interval.target.as_ref().map(|target| target.board_id) != Some(board_id)
+                {
+                    return None;
+                }
+                if let Some(task_id) = self.task_id
+                    && interval.target.as_ref().and_then(|target| target.task_id) != Some(task_id)
+                {
+                    return None;
+                }
+                if let Some(app) = &self.app
+                    && !matches!(&interval.activity, Activity::App { name, .. } if name == app)
+                {
+                    return None;
+                }
+                let end = interval
+                    .started_at_ms
+                    .checked_add(i64::try_from(interval.duration_ms).ok()?)?;
+                let start = interval.started_at_ms.max(self.start_ms);
+                let stop = end.min(self.end_ms);
+                if start >= stop {
+                    return None;
+                }
+                let mut clipped = interval.clone();
+                clipped.started_at_ms = start;
+                clipped.duration_ms = (stop - start) as u64;
+                Some(clipped)
+            })
+            .collect()
+    }
+
     pub fn select(&self, sessions: &[Session]) -> Vec<Session> {
         sessions.iter().filter(|s| s.mode == Mode::Focus).filter_map(|session| {
             let mut selected = session.clone();

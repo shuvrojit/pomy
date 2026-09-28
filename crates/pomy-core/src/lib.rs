@@ -8,6 +8,8 @@ pub use activity::*;
 mod preferences;
 pub use preferences::*;
 mod history;
+mod usage;
+pub use usage::UsageInterval;
 mod validation;
 pub use history::HistoryQuery;
 
