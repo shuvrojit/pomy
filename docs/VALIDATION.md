@@ -16,6 +16,7 @@ Board and column option menus and naming dialogs validated on 2026-09-27.
 Tray progress-pie rendering and timer-state transitions validated on 2026-09-28.
 Continuous application usage, task attribution, and usage exports validated on 2026-09-28.
 Session timeline cards, grouped activity, and compact layouts validated on 2026-09-28.
+Separate Activity navigation, filters, and compact sidebar layout validated on 2026-09-28.
 Cross-compilation checks below verify Rust types; they do not execute another OS.
 
 ## Automated checks
@@ -24,11 +25,11 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 |---|---|
 | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy, all targets, warnings denied | Passed |
-| Workspace tests | 167 passed; one native compositor test intentionally ignored in the ordinary suite |
-| Session timeline and analytics interaction tests | 14 passed, including five new session timeline cases |
+| Workspace tests | 173 passed; one native compositor test intentionally ignored in the ordinary suite |
+| Session timeline, analytics, and Activity interaction tests | 15 passed, including separate destinations, independent dates/filters, and compact sidebar controls |
 | Session timeline in private Sway (debug build) | Repeated terminal activity becomes five blocks from 22 records; app titles, task context, time ranges, and durations inspected in dark/light, narrow, and 760×560 layouts; Ctrl+Q exits cleanly |
 | Native Wayland idle test in private headless Sway | Passed separately with capture disabled |
-| Release app rendered in private Sway | Timer, Boards, History, and Settings inspected; keyboard navigation and clean exit passed |
+| Release app rendered in private Sway | Timer, Boards, History, Activity, Logger, Notes, and Settings inspected; keyboard navigation and clean exit passed |
 | Release sidebar controls in private Sway | Expanded and collapsed light/dark layouts inspected; keyboard theme switching and collapse passed |
 | Populated board preview in private Sway (debug build) | Dark, light, and 760×560 layouts inspected with six sample tasks; keyboard navigation, theme switching, and clean exit passed |
 | Board creation dialog in private Sway (debug build) | Dark/light and 760×560 layouts inspected; initial focus and Enter create one board with Todo, In Progress, and Done; existing fixture boards and tasks remain intact |
@@ -40,7 +41,7 @@ Cross-compilation checks below verify Rust types; they do not execute another OS
 | Quick notes in private Sway with Waybar (debug build) | Tray action opens the composer from the background; repeated activation accepts further typing into the same note; hide/reopen preserves text and the running focus session; Notes list and dark/light/760×560 composers inspected |
 | Automatic backups in private Sway (debug build) | Enabled six-hour schedule generated a JSON backup; restore recovered project/task/preferences/daily log and its mention; folder, interval, last/next status, dark/light themes, and 760×560 layout inspected |
 | Populated analytics preview in private Sway (debug build) | Day/week/month charts, dark/light themes, stacked panels, and 760×560 layout inspected; keyboard range switching and clean exit passed |
-| Continuous application usage in private Sway (debug and release builds) | With the timer Ready, title-free unassigned Zenity usage keeps increasing after Pomy's window closes; relaunch restores the same instance, Analytics dark/light and narrow cards render the usage, and Ctrl+Q saves and exits |
+| Continuous application usage in private Sway (debug build) | With the timer Ready, title-free unassigned Zenity usage keeps increasing after Pomy's window closes; relaunch restores the same instance, Activity renders usage in dark/light and 760×560 layouts, and Ctrl+Q saves and exits |
 | Settings preview in private Sway (debug build) | Dark/light forms and 760×560 layout inspected; keyboard toggling exposes unsaved edits with visible save/discard actions; clean exit passed |
 | Timer preview in private Sway (debug build) | Dark/light timer and narrow task picker inspected; keyboard search, selection, and starting focus from a selected break verified against persisted application state |
 | Background operation in private Sway without a tray | Closing removes the window while the original process and focus session keep running; launching twice reopens a single window; Settings Quit pauses, saves, and exits; minimum-size Settings and reopened timer inspected |
@@ -288,8 +289,9 @@ redaction, and enabled/disabled empty states without changing focus totals.
 
 The private usage smoke keeps the timer Ready, opens its own Zenity dialog, closes
 Pomy's window normally, and verifies title-free unassigned usage continues growing.
-It then reopens the same instance, captures the expanded Application usage card
-in dark/light and narrow layouts, and quits through Ctrl+Q. Run with
+It then reopens the same instance, captures the separate Activity page at 1280×900
+in dark/light and at 760×560, and quits through Ctrl+Q. The probe waits for persisted
+checkpoints instead of assuming a fixed sleep is enough. Run with
 `POMY_UI_SMOKE=1 POMY_USAGE_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`;
 set `POMY_BINARY=target/release-build/release/pomy` to check the optimized build.
 
@@ -306,11 +308,19 @@ idle and unknown observations, and multiple task assignments. Use
 `POMY_UI_SMOKE=1 POMY_SESSION_SMOKE=1 dbus-run-session -- sh scripts/test-wayland.sh`
 for private dark/light, narrow, and minimum-size previews.
 
+Activity has its own sidebar destination, usage-only application picker, date range,
+and filters. Public UI/Engine checks verify navigation in both sidebar sizes,
+preserved Activity selections after changing History's date, separate application
+lists, task-filtered totals, empty states, and export availability. The missing
+Activity route and overflowing sidebar footer were observed failing before their
+fixes. All seven destinations and the theme controls fit the minimum window size.
+
 ## Native desktop acceptance
 
 The headless script uses a fresh runtime directory, a private D-Bus session, and an
 isolated Sway compositor with software GLES rendering. Its idle probe receives real
-Wayland events. It runs only Pomy and its fixture compositor, then closes them.
+Wayland events. It launches a disposable Pomy instance, compositor, and test helpers,
+then closes them.
 It never changes another application's memory, attaches a debugger, or suspends the host.
 
 The following need interactive checks on each intended release desktop:

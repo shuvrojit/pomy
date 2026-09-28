@@ -105,7 +105,12 @@ try:
         ),
         "the private Zenity dialog to receive focus",
     )
-    time.sleep(6)
+    # Usage is checkpointed asynchronously. Wait for persisted observations
+    # instead of assuming one checkpoint lands within a fixed sleep.
+    wait_for(
+        lambda: any(row["duration_ms"] > 0 for row in zenity_rows(probe_usage())),
+        "the first persisted Zenity observation",
+    )
     before = probe_usage()
     before_duration = verify_zenity_rows(before)
 
@@ -118,7 +123,11 @@ try:
     )
     wait_for(lambda: not pomy_windows(), "the Pomy window to close")
     os.kill(pomy_pid, 0)
-    time.sleep(6)
+    wait_for(
+        lambda: sum(row["duration_ms"] for row in zenity_rows(probe_usage()))
+        > before_duration,
+        "Zenity usage to increase with the Pomy window hidden",
+    )
     hidden = probe_usage()
     hidden_duration = verify_zenity_rows(hidden)
     assert hidden_duration > before_duration, (

@@ -202,8 +202,8 @@ if [ "${POMY_UI_SMOKE:-0}" = 1 ]; then
         grim artifacts/board-drag-after.png
         wtype -s 1000 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_LOGGER_SMOKE:-0}" = 1 ]; then
-        # The first four sidebar entries are Timer, Boards, History, and Logger.
-        wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 1000 -k Return -s 1000
+        # The first five sidebar entries are Timer, Boards, History, Activity, and Logger.
+        wtype -s 1000 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 750 -k Tab -s 1000 -k Return -s 1000
         grim artifacts/logger-dark.png
         # Click the daily editor, then use the private virtual keyboard to
         # replace today's draft. This keeps the text entry independent of the
@@ -274,8 +274,8 @@ while True:
         wtype -s 500 -k Escape -s 1000
         wtype -s 500 -M ctrl -k q -m ctrl -s 1000
     elif [ "${POMY_AUTO_BACKUP_SMOKE:-0}" = 1 ]; then
-        # Settings is the sixth route after Timer, Boards, History, Logger, and Notes.
-        wtype -s 1000 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 1000 -k Return -s 1000
+        # Settings is the seventh route after Timer, Boards, History, Activity, Logger, and Notes.
+        wtype -s 1000 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 250 -k Tab -s 1000 -k Return -s 1000
         # Drag the Settings scroll bar to Data and backups. The pointer helper
         # is guarded to this run's disposable Wayland compositor.
         POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 1252 250 1252 700 artifacts/settings-auto-backup-dark.png
@@ -316,23 +316,18 @@ while True:
     elif [ "${POMY_USAGE_SMOKE:-0}" = 1 ]; then
         pomy_binary=$(realpath "${POMY_BINARY:-target/desktop/debug/pomy}")
         python3 scripts/check-usage.py "$pomy_run/data/pomy.db" target/desktop/debug/examples/usage_fixture "$pomy_app" "$pomy_binary" "$pomy_run/data"
-        # Reopen stays on the same disposable database. Make the usage card tall
-        # enough to inspect without scrolling, then capture both themes and a
-        # narrow layout using only this compositor's virtual pointer.
-        wtype -s 500 -k Tab -s 250 -k Tab -s 250 -k Return -s 500 -k Tab -s 250 -k Return -s 1000
-        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
-        sleep 1
-        grim artifacts/analytics-usage-dark.png
+        # Reopen stays on the same disposable database. Inspect Activity at
+        # ordinary and minimum window sizes using this compositor's pointer.
+        wtype -s 500 -k Tab -s 250 -k Tab -s 250 -k Return -s 500 -k Tab -s 250 -k Tab -s 250 -k Return -s 1000
         swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
         sleep 1
-        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/analytics-usage-light-theme-click.png
+        grim artifacts/activity-dark.png
+        POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/activity-light-theme-click.png
         sleep 1
-        swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
+        grim artifacts/activity-light.png
+        swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
-        grim artifacts/analytics-usage-light.png
-        swaymsg output HEADLESS-1 mode 760x3400 > /dev/null
-        sleep 1
-        grim artifacts/analytics-usage-narrow.png
+        grim artifacts/activity-narrow.png
         wtype -s 500 -M ctrl -k q -m ctrl -s 1000
         pomy_attempt=0
         while kill -0 "$pomy_app" 2>/dev/null; do
@@ -350,8 +345,8 @@ assert rows and all(row['target'] is None and row['title'] is None for row in ro
 PY
     elif [ "${POMY_TIMER_SMOKE:-0}" = 1 ]; then
         cp artifacts/timer.png artifacts/timer-dark.png
-        # Reach Light (seventh sidebar control), then the timer's task picker.
-        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+        # Reach Light (ninth sidebar control), then the timer's task picker.
+        wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
         grim artifacts/timer-light.png
         swaymsg output HEADLESS-1 mode 760x560 > /dev/null
         sleep 1
@@ -369,7 +364,7 @@ PY
         # Headless seats have no pointer device, so navigate accessible buttons by Tab.
         wtype -s 1000 -k Tab -s 1000
         pomy_previous=timer
-        for pomy_page in boards history logger notes settings; do
+        for pomy_page in boards history activity logger notes settings; do
             wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
             sleep 0.5
             grim "artifacts/$pomy_page.png"
@@ -400,15 +395,15 @@ PY
             grim artifacts/settings-unsaved.png
         elif [ "${POMY_ANALYTICS_SMOKE:-0}" = 1 ]; then
             cp artifacts/history.png artifacts/analytics-dark.png
-            # From Light, return to History. Then reach the range controls by Tab.
-            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            # From Light, move back six sidebar controls to History.
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
             grim artifacts/analytics-light.png
             swaymsg output HEADLESS-1 mode 1280x2600 > /dev/null
             sleep 1
             grim artifacts/analytics-details-light.png
             swaymsg output HEADLESS-1 mode 1280x900 > /dev/null
             sleep 1
-            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
+            wtype -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Return -s 1000
             grim artifacts/analytics-week.png
             wtype -s 1000 -k Tab -s 1000 -k Return -s 1000
             grim artifacts/analytics-month.png
@@ -423,8 +418,8 @@ PY
             sleep 1
             grim artifacts/analytics-narrow.png
         elif [ "${POMY_BOARD_SMOKE:-0}" = 1 ]; then
-            # Return from the light-theme control to Boards using this private keyboard.
-            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
+            # From Light, move back seven sidebar controls to Boards.
+            wtype -s 1000 -M shift -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -s 1000 -k Tab -m shift -s 1000 -k Return -s 1000
             grim artifacts/boards-light.png
             swaymsg output HEADLESS-1 mode 760x560 > /dev/null
             sleep 1
