@@ -11,7 +11,7 @@ unset DISPLAY WAYLAND_DISPLAY SWAYSOCK
 printf '%s\n' 'output HEADLESS-1 mode 1280x900' 'default_border none' 'seat seat0 fallback true' > "$pomy_run/sway.conf"
 sway -c "$pomy_run/sway.conf" > "$pomy_run/sway.log" 2>&1 &
 pomy_compositor=$!
-trap 'if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
+trap 'if [ -n "${pomy_typing_keyboard:-}" ]; then kill "$pomy_typing_keyboard" 2>/dev/null || true; wait "$pomy_typing_keyboard" 2>/dev/null || true; fi; if [ -n "${pomy_keyboard:-}" ]; then kill "$pomy_keyboard" 2>/dev/null || true; wait "$pomy_keyboard" 2>/dev/null || true; fi; if [ -n "${pomy_app:-}" ]; then kill "$pomy_app" 2>/dev/null || true; fi; kill "$pomy_compositor" 2>/dev/null || true' EXIT
 pomy_attempt=0
 while [ "$pomy_attempt" -lt 150 ]; do
     for pomy_socket in "$pomy_run"/wayland-*; do
@@ -50,23 +50,44 @@ grim artifacts/activity-labels-dark.png
 
 # The first application row is the long-name layout sample. Keep this
 # coordinate beside the capture sequence so it follows the visible row.
-POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 965 770 965 770 artifacts/activity-labels-classify-click.png
+POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 965 840 965 840 artifacts/activity-labels-classify-click.png
 sleep 1
 grim artifacts/activity-labels-classify-dark.png
+# Keep a private virtual keyboard registered during pointer focus and typing.
+wtype -s 15000 &
+pomy_keyboard=$!
+sleep 0.5
+POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 650 374 650 374 artifacts/activity-labels-class-focused-click.png
+wtype -M ctrl -k a -m ctrl Work -s 15000 &
+pomy_typing_keyboard=$!
+sleep 1
+grim artifacts/activity-labels-class-focused.png
+kill "$pomy_typing_keyboard" 2>/dev/null || true
+wait "$pomy_typing_keyboard" 2>/dev/null || true
+pomy_typing_keyboard=
+kill "$pomy_keyboard" 2>/dev/null || true
+wait "$pomy_keyboard" 2>/dev/null || true
+pomy_keyboard=
 wtype -s 500 -k Escape -s 500
 
 POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 75 858 75 858 artifacts/activity-labels-light-theme-click.png
 sleep 1
 grim artifacts/activity-labels-light.png
-POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 965 770 965 770 artifacts/activity-labels-classify-light-click.png
+POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 965 840 965 840 artifacts/activity-labels-classify-light-click.png
 sleep 1
 grim artifacts/activity-labels-classify-light.png
+POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 650 374 650 374 artifacts/activity-labels-class-focused-light-click.png
+sleep 1
+grim artifacts/activity-labels-class-focused-light.png
 
 swaymsg output HEADLESS-1 mode 760x560 > /dev/null
 sleep 1
 grim artifacts/activity-labels-classify-narrow.png
 wtype -s 500 -k Escape -s 500
 grim artifacts/activity-labels-narrow.png
+POMY_PRIVATE_POINTER=1 target/desktop/debug/examples/drag_pointer 707 474 707 474 artifacts/activity-labels-search-narrow-focus-click.png
+sleep 1
+grim artifacts/activity-labels-search-narrow-focused.png
 wtype -s 500 -M ctrl -k q -m ctrl -s 1000
 pomy_attempt=0
 while kill -0 "$pomy_app" 2>/dev/null; do
