@@ -100,11 +100,7 @@ impl ApplicationLabelsEditor {
                         }
                         ui.add_enabled_ui(editable, |ui| {
                             let class_label = ui.label(RichText::new("Class").strong());
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.class)
-                                    .hint_text("e.g. Communication")
-                                    .desired_width(f32::INFINITY),
-                            )
+                            super::inputs::text(ui, &mut self.class, "application_class", "e.g. Work", ui.available_width())
                             .labelled_by(class_label.id);
                             let suggestions: std::collections::BTreeMap<_, _> = snapshot
                                 .state
@@ -125,12 +121,9 @@ impl ApplicationLabelsEditor {
                             }
                             ui.add_space(6.0);
                             let tags_label = ui.label(RichText::new("Tags").strong());
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.tags)
-                                    .hint_text("comma-separated, e.g. writing, research")
-                                    .desired_width(f32::INFINITY),
-                            )
+                            super::inputs::text(ui, &mut self.tags, "application_tags", "e.g. writing, research", ui.available_width())
                             .labelled_by(tags_label.id);
+                            ui.label(RichText::new("Separate tags with commas.").size(12.0).color(colors.muted));
                             ui.label(
                                 RichText::new("Leave both fields empty to remove this application's labels.")
                                     .size(11.0)

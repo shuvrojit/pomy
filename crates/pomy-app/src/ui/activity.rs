@@ -1,3 +1,4 @@
+mod inputs;
 mod organization;
 mod usage;
 
@@ -101,13 +102,34 @@ impl ActivityView {
                 .widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Assignment filter")
                 });
-            let label = ui.label("Search activity");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Application or window title")
-                    .desired_width(180.0),
+        });
+        ui.add_space(4.0);
+        let label = ui.label(egui::RichText::new("Search activity").size(12.0).strong());
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 42.0 - ui.spacing().item_spacing.x).max(1.0);
+            let search = inputs::text(
+                ui,
+                &mut self.search,
+                "activity_search",
+                "Search applications or window titles…",
+                width,
             )
             .labelled_by(label.id);
+            let clear = ui.add_enabled(
+                !self.search.is_empty(),
+                egui::Button::new("×").min_size(egui::vec2(42.0, 42.0)),
+            );
+            clear.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    !self.search.is_empty(),
+                    "Clear activity search",
+                )
+            });
+            if clear.on_hover_text("Clear search").clicked() {
+                self.search.clear();
+                search.request_focus();
+            }
         });
         let mut query = UsageQuery {
             history,

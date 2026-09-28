@@ -175,3 +175,37 @@ fn failed_label_save_keeps_the_draft_and_retries_from_the_editor() {
     );
     assert_eq!(saved.application_labels["Browser"].tags, ["reading"]);
 }
+
+#[test]
+fn clearing_activity_search_keeps_the_class_filter_and_returns_focus_to_the_input() {
+    for theme in ["Dark theme", "Light theme"] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = activity(&directory.path().join("pomy.db"));
+        click(&mut harness, theme);
+        filter(&mut harness, "Class filter", "Work");
+        harness.get_by_label("Search activity").focus();
+        harness.run();
+        harness.event(egui::Event::Text("PLAN".into()));
+        harness.run();
+        harness.get_by_label("Application usage").scroll_to_me();
+        harness.run();
+        harness.get_by_label("Recorded application usage: 2 min");
+        click(&mut harness, "Clear activity search");
+        assert_eq!(
+            harness.get_by_label("Search activity").value().as_deref(),
+            Some("")
+        );
+        assert!(harness.get_by_label("Search activity").is_focused());
+        // The Work class still excludes the three minutes recorded in Browser.
+        harness.get_by_label("Application usage").scroll_to_me();
+        harness.run();
+        harness.get_by_label("Recorded application usage: 3 min");
+        harness.get_by_label("Search activity").focus();
+        harness.run();
+        harness.event(egui::Event::Text("scratch".into()));
+        harness.run();
+        harness.get_by_label("Application usage").scroll_to_me();
+        harness.run();
+        harness.get_by_label("Recorded application usage: 1 min");
+    }
+}
