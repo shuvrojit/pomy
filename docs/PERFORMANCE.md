@@ -1,4 +1,115 @@
-# Performance benchmark — 2026-09-28
+# Performance checks
+
+## Final optimization check — 2026-09-30
+
+**Monthly Analytics remains the main optimization priority.** With the large synthetic
+workspace and animations enabled, two full CPU batches measured **42.66–47.60 ms
+median / 48.12–67.56 ms p95 per frame**. Both exceed the 16.67 ms CPU budget for
+60 FPS, before GPU work. Day Analytics is near that budget. Timer, Boards, Activity,
+Logger, Notes, and Settings remained below it at p95 in every measured condition.
+
+This check measured revision `783d8f9a00ccd4cae683a184280ecb896cd05385`, including
+manual task time and the timer continuity fix. The native executable matches the
+installed Pomy binary. Application code was unchanged by this check.
+
+### Method and CPU results
+
+The same Linux host, Rust 1.96.0, release profile, 1280×900 viewport, and synthetic
+workspace sizes from the baseline below were used. Compilation, two full CPU
+batches, and six native trials ran sequentially. No real user database was opened.
+Each CPU batch contains 30 warmup and 180 measured frames per case, with 20 repeated
+transitions per destination. Across both batches, all 960 transition runs settled
+at 13 frames with animations or 4 with reduced motion; the destination assertions
+passed. No unbounded repaint loop appeared in those navigation cases.
+
+The following ranges cover the two batches for the large workspace, animations on:
+
+| Page / period | Median CPU frame, ms | p95 CPU frame, ms |
+|---|---:|---:|
+| Timer | 0.23 | 0.52–0.55 |
+| Boards | 1.39–1.47 | 1.99–2.51 |
+| Analytics — day | 11.59–12.83 | 15.97–16.06 |
+| Analytics — month | **42.66–47.60** | **48.12–67.56** |
+| Activity — day | 5.64–5.73 | 8.31–9.39 |
+| Activity — month | 7.56–7.96 | 10.72–12.12 |
+| Logger | 0.31–0.36 | 0.60–0.66 |
+| Notes | 5.00 | 6.74–6.82 |
+| Settings | 0.44–0.63 | 0.70–1.14 |
+
+Monthly Analytics UI construction alone took 42.11–46.94 ms median; snapshot
+cloning took 0.16 ms and tessellation 0.32–0.34 ms. The small workspace's monthly
+Analytics measured 9.93–9.96 ms median / 13.58–13.85 ms p95 with animations on.
+
+There was substantial timing variation. Large monthly Analytics with reduced
+motion measured 52.00 ms median / 104.36 ms p95 in the first batch and
+42.09 / 48.73 ms in the repeat. Large day Analytics with reduced motion reached
+22.83 ms p95 in the first batch. Warm Engine open-and-drop medians were 92.68 and
+58.96 ms for the large workspace, and 7.05 ms for the small workspace in both
+batches. All samples are retained; no outliers were removed.
+
+The shared host's load, CPU frequency, and temperature remain uncontrolled. The
+September 30 month selection also contains 120 small-workspace sessions and 420
+large-workspace sessions, compared with 112 and 392 on September 28. These runs
+confirm the existing Analytics bottleneck; they do not establish a performance
+regression caused by any intervening code change or by the motion setting.
+
+### Native results
+
+Six private headless Sway trials completed, three per motion setting, using software
+OpenGL and the large fixture with activity recording enabled. All 18 phases ran
+for approximately eight seconds with at least 33 process-stat samples. Values below
+are medians across trials. CPU percentages use one core = 100%; RSS includes shared
+resident pages and graphics allocations, rather than measuring only the Rust heap.
+
+| Measurement | Animations on | Reduced motion |
+|---|---:|---:|
+| Spawn to mapped window | 0.213 s | 0.216 s |
+| Foreground idle CPU | 15.87% | 20.37% |
+| Navigation CPU | 140.98% | 136.85% |
+| Hidden idle CPU | 1.12% | 1.12% |
+| Foreground idle RSS | 153.93 MiB | 156.20 MiB |
+| Navigation RSS | 161.08 MiB | 162.29 MiB |
+| Hidden idle RSS | 163.11 MiB | 163.61 MiB |
+
+The first trial mapped in 0.725 seconds; the remaining trials ranged from about
+0.21 to 0.32 seconds. The maximum lifetime RSS high-water mark was 170.68 MiB.
+All six instances hid, reopened, and quit normally; the final two navigation
+screenshots were inspected and show Timer selected. These short software-rendered
+trials do not measure hardware-GPU FPS, cold-disk startup, or long-term memory growth.
+The foreground CPU difference between motion conditions is not a causal result.
+
+### Prioritized follow-up
+
+The measured component cost supports focusing on Analytics UI construction. Source
+inspection identifies the following candidates; their individual contributions
+have not been isolated by profiling:
+
+1. Render visible session/task rows while preserving expanded sections and scrolling.
+   [Details](../crates/pomy-app/src/ui/history/details.rs) currently visits every
+   selected session, and [the timeline](../crates/pomy-app/src/ui/history/timeline.rs)
+   rebuilds each expanded activity group on every frame.
+2. Cache filtered sessions, calendar totals, and task totals until their data or
+   filters change. The calendar currently selects history once per day; task totals
+   scan selected sessions once per task. In addition,
+   [HistoryQuery](../crates/pomy-core/src/history.rs) clones each session's allocations
+   and activities before clearing them and constructing the filtered result.
+3. Revisit [Activity aggregation](../crates/pomy-app/src/ui/activity/usage.rs) if
+   larger histories require it. Its full-history filtering remains below the frame
+   budget in this fixture, so it ranks after Analytics. Further idle-CPU tuning
+   should be measured on a hardware-rendered desktop before attributing costs to
+   polling or redraws; lock detection and continuous activity recording must remain.
+
+Raw evidence is under `artifacts/optimization-check-20260930/`: `ui.json`,
+`ui-repeat.json`, `native.json`, `metadata.json`, and `trial-*-navigation.png`.
+These local artifacts are ignored by git. Use the reproduction commands below or
+in [README](../README.md#build-and-test) with a fresh output/fixture directory.
+
+Measured native executable SHA-256:
+`bb6d7eb6d9e536f33c44260abadd1444b571c90b49942311401297c2017e269c`.
+CPU benchmark executable SHA-256:
+`a60cd02eda70a66bed0b052639d182da95d45aa7d6146f1bc2b3151b93733cc6`.
+
+## Previous benchmark — 2026-09-28
 
 The main measured bottleneck is monthly Analytics with a larger history: **38.75 ms
 median / 43.43 ms p95 per CPU frame**. This exceeds the 16.67 ms budget for 60 FPS
@@ -8,7 +119,7 @@ the other measured pages stay below 10 ms at p95.
 These are local measurements, not a cross-platform performance guarantee. The app
 was not modified to improve the numbers, and no real user database was opened.
 
-## Environment and workloads
+### Environment and workloads
 
 - Application revision: `b5233019f3fd47551dd83d40fe3c1a21ce3ca84f`.
 - Intel Core i5-6200U, 2 cores / 4 logical CPUs, 11.47 GiB system RAM;
@@ -31,7 +142,7 @@ Calendar-month filters use the local date: on this run the selected month contai
 112 small-workspace sessions or 392 large-workspace sessions. Running on a different
 date can change calendar-month sample sizes.
 
-## CPU frame measurements
+### CPU frame measurements
 
 The benchmark calls the public `UiState` interface, supplies real pointer input for
 navigation, and asserts the expected destination. Each frame measures a snapshot
@@ -73,7 +184,7 @@ Seven warm-cache Engine open-and-drop samples measured 6.92 ms median for the sm
 workspace and 58.21 ms for the large one. This includes loading/deserializing records,
 recovery/checkpoint work, and connection destruction. It excludes GUI startup.
 
-## Native measurements
+### Native measurements
 
 Native results are collected separately in private headless Sway with software
 OpenGL. Startup is process spawn to Sway reporting the child's mapped window,
@@ -127,7 +238,7 @@ Measured executable SHA-256:
 CPU benchmark executable SHA-256:
 `49ea3f592c9818cabd675735243fe4307d728e3c567e0a1b649cfafe535e8c50`.
 
-## Optimization priorities
+### Optimization priorities
 
 The component timings establish expensive UI construction. Source inspection
 suggests these next experiments; their individual contributions have not yet been
@@ -142,7 +253,7 @@ profiled or optimized:
 3. Apply the same cache/visible-row approach to Activity and long notes lists, then
    rerun these workloads to verify improvements and preserve input behavior.
 
-## Reproduce and inspect
+### Reproduce and inspect
 
 See the commands in [README](../README.md#build-and-test).
 
