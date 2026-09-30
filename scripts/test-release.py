@@ -96,7 +96,7 @@ class ReleaseTests(unittest.TestCase):
         result = self.cli("config", "--target", "aarch64-apple-darwin", "--output", str(output))
         self.assertEqual(result.returncode, 0, result.stderr)
         config = json.loads(output.read_text())
-        self.assertEqual(Path(config["binariesDir"]), self.root / "target/release-build/aarch64-apple-darwin/release")
+        self.assertEqual(Path(config["binariesDir"]), self.root.resolve() / "target/release-build/aarch64-apple-darwin/release")
         self.assertEqual(Path(config["licenseFile"]).read_bytes(), (ROOT / "LICENSE").read_bytes())
         self.assertTrue(all(Path(path).is_absolute() for path in config["resources"]))
         self.assertEqual(config["macos"]["signingIdentity"], "-")
