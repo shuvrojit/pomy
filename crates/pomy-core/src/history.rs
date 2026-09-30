@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 /// Inclusive start and exclusive end, in UTC milliseconds. Filters operate on
 /// recorded intervals, so crossing midnight or pausing never invents work time.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryQuery {
     pub start_ms: i64,
     pub end_ms: i64,

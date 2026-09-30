@@ -1,8 +1,8 @@
-use super::{HistoryView, Period, charts, duration, local_date_time, midnight, timeline};
+use super::{HistoryView, Period, cache, charts, duration, local_date_time, timeline};
 use crate::Snapshot;
 use chrono::Datelike;
 use eframe::egui::{self, RichText};
-use pomy_core::{HistoryQuery, Mode, Session};
+use pomy_core::{HistoryQuery, Mode};
 
 fn section(
     ui: &mut egui::Ui,
@@ -28,7 +28,7 @@ impl HistoryView {
         ui: &mut egui::Ui,
         snapshot: &Snapshot,
         query: &HistoryQuery,
-        sessions: &[Session],
+        data: &cache::Data,
         colors: charts::Colors,
     ) {
         let width = ui.available_width();
@@ -37,19 +37,22 @@ impl HistoryView {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
                 let width = (width - 16.0) / 2.0;
-                self.calendar(ui, width, snapshot, query, colors);
-                self.tasks(ui, width, snapshot, sessions, colors);
+                self.calendar(ui, width, data, colors);
+                self.tasks(ui, width, snapshot, data, colors);
             });
         } else {
-            self.calendar(ui, width, snapshot, query, colors);
-            self.tasks(ui, width, snapshot, sessions, colors);
+            self.calendar(ui, width, data, colors);
+            self.tasks(ui, width, snapshot, data, colors);
         }
         section(ui, width, "Session timeline", colors, |ui| {
-            if sessions.is_empty() {
+            if data.sessions.is_empty() {
                 ui.weak("No sessions in this view. Try another date range or clear the filters.");
             }
-            for session in sessions {
-                timeline::session_card(ui, session, snapshot, colors);
+            for session in &data.sessions {
+                let id = ui.make_persistent_id(("session_row", session.id));
+                self.rows.show(ui, id, |ui| {
+                    timeline::session_card(ui, session, snapshot, colors)
+                });
             }
         });
         section(ui, width, "Break sessions", colors, |ui| {
@@ -74,11 +77,14 @@ impl HistoryView {
                 } else {
                     "Long break"
                 };
-                ui.label(format!(
-                    "{}  ·  {mode}  ·  {}",
-                    local_date_time(session.started_at_ms),
-                    duration(session.duration_ms),
-                ));
+                let id = ui.make_persistent_id(("break_row", session.id));
+                self.rows.show(ui, id, |ui| {
+                    ui.label(format!(
+                        "{}  ·  {mode}  ·  {}",
+                        local_date_time(session.started_at_ms),
+                        duration(session.duration_ms),
+                    ));
+                });
             }
         });
     }
@@ -87,8 +93,7 @@ impl HistoryView {
         &mut self,
         ui: &mut egui::Ui,
         width: f32,
-        snapshot: &Snapshot,
-        query: &HistoryQuery,
+        data: &cache::Data,
         colors: charts::Colors,
     ) {
         section(ui, width, "Calendar", colors, |ui| {
@@ -115,16 +120,7 @@ impl HistoryView {
                             ui.label("");
                         } else {
                             let day = first.with_day(index - offset + 1).unwrap();
-                            let day_query = HistoryQuery {
-                                start_ms: midnight(day),
-                                end_ms: midnight(day.succ_opt().unwrap()),
-                                ..query.clone()
-                            };
-                            let total: u64 = day_query
-                                .select(&snapshot.history)
-                                .iter()
-                                .map(|s| s.duration_ms)
-                                .sum();
+                            let total = data.calendar.get(&day).copied().unwrap_or(0);
                             let response = ui.add_sized(
                                 [cell_width, 44.0],
                                 egui::Button::new(
@@ -159,11 +155,11 @@ impl HistoryView {
     }
 
     fn tasks(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         width: f32,
         snapshot: &Snapshot,
-        sessions: &[Session],
+        data: &cache::Data,
         colors: charts::Colors,
     ) {
         section(ui, width, "Task estimates and actual focus", colors, |ui| {
@@ -183,25 +179,28 @@ impl HistoryView {
                 ui.label("No tasks match this view.");
             }
             for (index, task) in tasks.iter().enumerate() {
-                if index > 0 {
-                    ui.separator();
-                }
-                let actual: u64 = sessions.iter().map(|s| s.time_for_task(task.id)).sum();
-                ui.strong(&task.title);
-                let estimate = if task.estimate_minutes == 0 {
-                    "No estimate".into()
-                } else {
-                    format!("{} min estimated", task.estimate_minutes)
-                };
-                ui.label(format!("{} focused · {estimate}", duration(actual)));
-                if task.estimate_minutes > 0 {
-                    let fraction = actual as f64 / (task.estimate_minutes as f64 * 60_000.0);
-                    ui.add(
-                        egui::ProgressBar::new(fraction.min(1.0) as f32)
-                            .fill(charts::BLUE)
-                            .desired_height(6.0),
-                    );
-                }
+                let id = ui.make_persistent_id(("task_row", task.id));
+                self.rows.show(ui, id, |ui| {
+                    if index > 0 {
+                        ui.separator();
+                    }
+                    let actual = data.task_totals.get(&task.id).copied().unwrap_or(0);
+                    ui.strong(&task.title);
+                    let estimate = if task.estimate_minutes == 0 {
+                        "No estimate".into()
+                    } else {
+                        format!("{} min estimated", task.estimate_minutes)
+                    };
+                    ui.label(format!("{} focused · {estimate}", duration(actual)));
+                    if task.estimate_minutes > 0 {
+                        let fraction = actual as f64 / (task.estimate_minutes as f64 * 60_000.0);
+                        ui.add(
+                            egui::ProgressBar::new(fraction.min(1.0) as f32)
+                                .fill(charts::BLUE)
+                                .desired_height(6.0),
+                        );
+                    }
+                });
             }
         });
     }

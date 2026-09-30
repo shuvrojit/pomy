@@ -3,6 +3,114 @@ use egui_kittest::{Harness, kittest::Queryable};
 use pomy::{Engine, UiState};
 use pomy_core::{AppState, PauseReason, Stamp, Timer, TimerSettings};
 
+#[test]
+fn analytics_refreshes_after_manual_time_task_edits_and_history_replacement() {
+    use pomy::Command;
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = Engine::open(directory.path().join("pomy.db")).unwrap();
+    let start = Local::now().date_naive().and_hms_opt(0, 0, 0).unwrap();
+    let start = Local
+        .from_local_datetime(&start)
+        .earliest()
+        .unwrap()
+        .timestamp_millis();
+    let now = stamp(start, 3600);
+    engine
+        .dispatch(Command::AddBoard("Work".into()), now)
+        .unwrap();
+    let board = engine.snapshot().state.boards.boards[0].id;
+    engine
+        .dispatch(
+            Command::AddTask {
+                board,
+                title: "Draft".into(),
+            },
+            now,
+        )
+        .unwrap();
+    let task = *engine.snapshot().state.boards.tasks.keys().next().unwrap();
+    let backup = directory.path().join("before.json");
+    engine
+        .dispatch(Command::ExportBackup(backup.clone()), now)
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1280.0, 1100.0))
+        .build_ui_state(
+            |ui, state: &mut (UiState, Engine)| {
+                state.0.show(ui, &state.1.snapshot());
+            },
+            (UiState::default(), engine),
+        );
+    harness.get_by_label("History").click();
+    harness.run();
+    harness.get_by_label("Focus time: 0 s");
+    harness
+        .state_mut()
+        .1
+        .dispatch(
+            Command::AddManualTime {
+                id: uuid::Uuid::new_v4(),
+                task_id: task,
+                started_at_ms: start,
+                duration_minutes: 15,
+            },
+            now,
+        )
+        .unwrap();
+    harness.run();
+    harness.get_by_label("Focus time: 15 min");
+    harness.get_by_label("00:00 · 15 min");
+    harness
+        .state_mut()
+        .1
+        .dispatch(
+            Command::EditTask {
+                id: task,
+                title: "Review draft".into(),
+                description: String::new(),
+                estimate: 30,
+            },
+            now,
+        )
+        .unwrap();
+    harness.run();
+    harness.get_by_label("15 min focused · 30 min estimated");
+    harness.get_by_label("Month").click();
+    harness.run();
+    harness.get_by_label("Focus time: 15 min");
+    // Restoring a backup must invalidate derived data.
+    harness
+        .state_mut()
+        .1
+        .dispatch(Command::RestoreBackup(backup), now)
+        .unwrap();
+    harness.run();
+    harness.get_by_label("Focus time: 0 s");
+    harness.get_by_label("No sessions in this view. Try another date range or clear the filters.");
+    harness
+        .state_mut()
+        .1
+        .dispatch(
+            Command::AddManualTime {
+                id: uuid::Uuid::new_v4(),
+                task_id: task,
+                started_at_ms: start,
+                duration_minutes: 5,
+            },
+            now,
+        )
+        .unwrap();
+    harness.run();
+    harness.get_by_label("Focus time: 5 min");
+    harness
+        .state_mut()
+        .1
+        .dispatch(Command::DeleteHistory, now)
+        .unwrap();
+    harness.run();
+    harness.get_by_label("Focus time: 0 s");
+}
+
 fn stamp(start: i64, seconds: u64) -> Stamp {
     Stamp {
         continuous_ms: None,

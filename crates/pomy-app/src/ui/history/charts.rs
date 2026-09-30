@@ -109,13 +109,13 @@ pub(super) fn summary(ui: &mut egui::Ui, report: &Report, sessions: usize, color
     }
 }
 
-struct Bucket {
+pub(super) struct Bucket {
     label: String,
     tick: String,
     ms: u64,
 }
 
-fn buckets(
+pub(super) fn buckets(
     sessions: &[Session],
     query: &HistoryQuery,
     period: Period,
@@ -161,13 +161,11 @@ fn buckets(
 
 pub(super) fn trend(
     ui: &mut egui::Ui,
-    sessions: &[Session],
-    query: &HistoryQuery,
+    buckets: &[Bucket],
+    empty: bool,
     period: Period,
-    dates: (NaiveDate, NaiveDate),
     colors: Colors,
 ) {
-    let buckets = buckets(sessions, query, period, dates.0, dates.1);
     panel(ui, ui.available_width(), colors, |ui| {
         ui.label(RichText::new("Focus over time").size(16.0).strong());
         ui.label(
@@ -264,7 +262,7 @@ pub(super) fn trend(
                         .element_formatter(Box::new(|bar, _| bar.name.clone())),
                 )
             });
-        if sessions.is_empty() {
+        if empty {
             ui.label(
                 RichText::new("No focus recorded for this range or these filters.")
                     .color(colors.muted),
@@ -276,7 +274,7 @@ pub(super) fn trend(
             .show(ui, |ui| {
                 ui.small("Intervals with no recorded focus are shown as zero.");
                 ui.horizontal_wrapped(|ui| {
-                    for bucket in &buckets {
+                    for bucket in buckets {
                         ui.label(format!("{} · {}", bucket.label, duration(bucket.ms)));
                     }
                 });

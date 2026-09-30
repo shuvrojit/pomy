@@ -249,6 +249,21 @@ impl Bench {
         frames
     }
 
+    fn scroll(&mut self, down: bool) {
+        self.frame(vec![
+            Event::PointerMoved(Pos2::new(1200.0, 820.0)),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                phase: egui::TouchPhase::Move,
+                delta: Vec2::new(0.0, if down { -1_000_000.0 } else { 1_000_000.0 }),
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        for _ in 0..30 {
+            self.frame(Vec::new());
+        }
+    }
+
     fn assert_page(&self, page: &str) {
         let label = match page {
             "Boards" => "WORKSPACE / PROJECTS",
@@ -313,9 +328,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     vec!["default"]
                 } {
-                    if period != "default" {
-                        bench.click(period, false);
-                    }
+                    let selection_frames = if period != "default" {
+                        bench.click(period, false)
+                    } else {
+                        Vec::new()
+                    };
                     bench.frame(vec![Event::PointerGone]);
                     for _ in 0..warmup_frames {
                         bench.frame(Vec::new());
@@ -333,7 +350,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "snapshot_ms": summary(frames.iter().map(|frame| frame.snapshot_ms)),
                         "ui_ms": summary(frames.iter().map(|frame| frame.ui_ms)),
                         "tessellation_ms": summary(frames.iter().map(|frame| frame.tessellation_ms)),
-                        "raw_frames": frames}));
+                        "raw_frames": frames, "selection_frames": selection_frames}));
+                    if page == "History" && period == "Month" {
+                        bench.scroll(true);
+                        bench.label_position("No breaks in this date range.", false);
+                        let frames: Vec<_> = (0..sample_frames)
+                            .map(|_| bench.frame(Vec::new()))
+                            .collect();
+                        eprintln!(
+                            "{} reduced={reduced} History/Month (bottom): {}",
+                            if large { "large" } else { "small" },
+                            summary(frames.iter().map(|f| f.total_ms))
+                        );
+                        pages.push(json!({"page": page, "period": "Month (bottom)",
+                            "total_ms": summary(frames.iter().map(|f| f.total_ms)),
+                            "snapshot_ms": summary(frames.iter().map(|f| f.snapshot_ms)),
+                            "ui_ms": summary(frames.iter().map(|f| f.ui_ms)),
+                            "tessellation_ms": summary(frames.iter().map(|f| f.tessellation_ms)),
+                            "raw_frames": frames}));
+                        bench.scroll(false);
+                        bench.assert_page(page);
+                    }
                 }
             }
             let mut transitions = Vec::new();

@@ -183,7 +183,7 @@ fn activity_row(
         .show(ui, |ui| {
             let width = ui.available_width();
             let detail_width = 150.0_f32.min(width * 0.42);
-            let title_width = (width - detail_width - 8.0).max(1.0);
+            let title_width = (width - detail_width - ui.spacing().item_spacing.x).max(1.0);
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     egui::vec2(title_width, 1.0),

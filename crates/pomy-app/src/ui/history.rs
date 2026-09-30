@@ -1,10 +1,12 @@
+mod cache;
 pub(super) mod charts;
 mod details;
+mod rows;
 mod timeline;
 
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
-use pomy_core::{Activity, HistoryQuery, Report};
+use pomy_core::{Activity, HistoryQuery};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,6 +22,8 @@ pub(super) struct HistoryView {
     board: Option<Uuid>,
     task: Option<Uuid>,
     app: Option<String>,
+    cache: cache::Cache,
+    rows: rows::Rows,
 }
 
 impl Default for HistoryView {
@@ -30,6 +34,8 @@ impl Default for HistoryView {
             board: None,
             task: None,
             app: None,
+            cache: cache::Cache::default(),
+            rows: rows::Rows::default(),
         }
     }
 }
@@ -48,12 +54,15 @@ impl HistoryView {
         ui.label(egui::RichText::new("Analytics").size(28.0).strong());
         ui.label(egui::RichText::new("See where your time went.").color(colors.muted));
         ui.add_space(10.0);
-        let apps = session_apps(snapshot);
+        let apps = self.cache.apps(snapshot);
         let query = self.filters(ui, snapshot, &apps);
         let (start, end) = self.dates();
-        let sessions = query.select(&snapshot.history);
-        let report =
-            Report::from_sessions(&sessions, &snapshot.state.preferences.distraction_rules);
+        let data = self
+            .cache
+            .data(snapshot, &query, self.date, self.period, (start, end));
+        self.rows.prepare(ui, &data, snapshot);
+        let sessions = &data.sessions;
+        let report = &data.report;
         ui.horizontal_wrapped(|ui| {
             if ui.button("Export this view as CSV").clicked()
                 && let Some(path) = rfd::FileDialog::new()
@@ -69,16 +78,16 @@ impl HistoryView {
             ui.small("Dates use this computer's local time zone.");
         });
         ui.add_space(12.0);
-        charts::summary(ui, &report, sessions.len(), colors);
+        charts::summary(ui, report, sessions.len(), colors);
         ui.add_space(6.0);
-        charts::trend(ui, &sessions, &query, self.period, (start, end), colors);
+        charts::trend(ui, &data.trend, sessions.is_empty(), self.period, colors);
         ui.add_space(6.0);
-        if let Some(app) = charts::activity(ui, &sessions, &report, colors) {
+        if let Some(app) = charts::activity(ui, sessions, report, colors) {
             self.app = Some(app);
             ui.ctx().request_repaint();
         }
         ui.add_space(12.0);
-        self.details(ui, snapshot, &query, &sessions, colors);
+        self.details(ui, snapshot, &query, &data, colors);
     }
 
     pub(in crate::ui) fn filters(

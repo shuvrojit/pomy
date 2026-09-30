@@ -1,8 +1,74 @@
 # Performance checks
 
-## Final optimization check — 2026-09-30
+## Monthly Analytics optimization — 2026-09-30
 
-**Monthly Analytics remains the main optimization priority.** With the large synthetic
+**Settled large-workspace monthly frames now fit the 16.67 ms CPU budget.**
+Two full release batches measured the following ranges with animations enabled:
+
+| View | Before median / p95, ms | After median / p95, ms |
+|---|---:|---:|
+| Analytics day | 11.59–12.83 / 15.97–16.06 | 1.16–1.74 / 1.72–4.66 |
+| Analytics month, top | 42.66–47.60 / 48.12–67.56 | **1.22–2.17 / 2.16–2.87** |
+| Analytics month, bottom | Not previously measured | **1.29–2.40 / 2.10–5.85** |
+
+The viewport was 1280×900, with the same September 30 fixture sizes as the check
+below: 1,200 stored sessions and 420 selected monthly sessions in the large case.
+Each case uses 30 warmup and 180 measured frames. All 16 monthly comparisons
+(two batches × two dataset sizes × two motion settings × two scroll positions)
+passed the 16.67 ms p95 check. These are CPU frame costs, excluding GPU,
+compositor, accessibility-tree generation, and IO; they are not measured FPS.
+Compilation finished before either batch, and the native check ran afterward.
+
+The shared host remained noisy: the second batch was slower even on unchanged
+pages (large Activity month median 9.50 → 18.65 ms with animations). Both batches
+and all outliers are retained. **Initial month selection still took 76–155 ms at
+its slowest frame** across the large-workspace cases, including cache rebuilding
+and the first complete row measurement. The optimization addresses repeated
+frame work; it does not eliminate that initial layout cost.
+
+Analytics now retains filtered sessions, summary totals, chart buckets, monthly
+calendar totals, and per-task durations until their inputs change. Application
+filter choices reuse the same history revision. Restoring a backup with the same
+number of sessions still invalidates the cache, as do new manual entries, history
+deletion, filter changes, and distraction-rule edits.
+
+Session, task, and break rows reuse their measured space outside the viewport.
+The first layout measures all rows so scrolling retains accurate content height;
+visible rows continue to update their expansion state and controls. Resizing,
+scale/theme changes, and task metadata changes invalidate those measurements.
+Keyboard traversal registers all rows, and an active accessibility tree retains
+the full layout. The CPU benchmark excludes accessibility-tree generation, so its
+visible-row gains should not be extrapolated to that fallback.
+
+A native deep-scroll check also exposed accumulated horizontal overflow in
+activity rows: their width calculation reserved a fixed 8-pixel gap while the
+layout used a different spacing. The calculation now uses the actual spacing.
+The public UI regression checks duration visibility, expanded records, collapse
+and expansion, scrolling back to the top, and resizing under both motion settings.
+
+The benchmark now records month-selection frames separately and measures the
+bottom of the monthly timeline as well as the top. Its JSON retains all samples.
+Cache rebuilds and initial row measurement remain one-time work on data/filter or
+layout changes; steady-state results do not imply every first frame fits 16.67 ms.
+
+Validation: 206 workspace tests passed (the environment-specific Wayland test
+remains ignored), strict workspace/all-target Clippy and formatting passed. A
+private native Sway check used a disposable copy of the large fixture; screenshots
+cover the monthly chart, bottom-of-month sessions, and a 760×560 window.
+
+Raw evidence: `artifacts/analytics-optimization-20260930/{ui.json,ui-repeat.json,metadata.json}`
+and `native-month*.png`. Smoke reports in that directory are diagnostic only and
+are excluded from these results. The public runner is
+[ui_benchmark.rs](../crates/pomy-app/examples/ui_benchmark.rs).
+
+Measured application SHA-256:
+`a13eb485a9b75e521be48e4ca1df66e64e94ff5ebba9ba8627ff3a10d1f3b946`.
+Benchmark SHA-256:
+`f9ea21ba90e3acdfc94bf6adcd85430a240743ac78efb8a144b023627c757b2f`.
+
+## Before the Analytics optimization — 2026-09-30
+
+**Monthly Analytics was the main optimization priority in this check.** With the large synthetic
 workspace and animations enabled, two full CPU batches measured **42.66–47.60 ms
 median / 48.12–67.56 ms p95 per frame**. Both exceed the 16.67 ms CPU budget for
 60 FPS, before GPU work. Day Analytics is near that budget. Timer, Boards, Activity,
