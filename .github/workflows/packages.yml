@@ -87,7 +87,7 @@ jobs:
         run: |
           python -c 'import os, pathlib, subprocess, tomllib; version = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"]; result = subprocess.run([os.environ["POMY_BINARY"], "--version"], capture_output=True, text=True, check=True); print(result.stdout, end=""); assert result.stdout.strip() == f"pomy {version}"'
       - name: Install cargo-packager
-        run: cargo install cargo-packager --version 0.11.8 --locked
+        run: cargo install cargo-packager --version 0.11.8 --locked --target ${{ matrix.target }} -j 2
       - name: Generate target-specific packager config
         run: python scripts/release.py config --target ${{ matrix.target }} --output artifacts/Packager.json
       - name: Package native formats
