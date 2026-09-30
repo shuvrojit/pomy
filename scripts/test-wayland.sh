@@ -5,7 +5,7 @@ set -eu
 pomy_run=$(mktemp -d /tmp/pomy-wayland.XXXXXX)
 chmod 700 "$pomy_run"
 export XDG_RUNTIME_DIR="$pomy_run"
-export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_RENDERER_ALLOW_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=1 WLR_LIBINPUT_NO_DEVICES=1
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
 unset DISPLAY WAYLAND_DISPLAY SWAYSOCK
 printf '%s\n' 'output HEADLESS-1 mode 1280x900' 'default_border none' 'seat seat0 fallback true' > "$pomy_run/sway.conf"
