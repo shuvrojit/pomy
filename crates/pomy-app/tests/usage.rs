@@ -283,6 +283,7 @@ fn filtered_usage_export_resolves_current_labels_and_preserves_title_privacy() {
         assert_eq!(&row[8], "'=Work");
         assert_eq!(&row[9], "'@Rust");
     }
+    drop(reader);
     engine
         .dispatch(
             Command::SetApplicationLabels {
