@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+# Avoid HTTP/2 connection resets during registry downloads on hosted runners.
+env:
+  CARGO_HTTP_MULTIPLEXING: 'false'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -61,6 +65,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: '. -> target/release-build'
+          cache-on-failure: true
       - name: Install Linux packaging and development libraries
         if: runner.os == 'Linux'
         run: |
