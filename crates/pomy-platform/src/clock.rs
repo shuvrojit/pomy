@@ -44,19 +44,17 @@ fn native_ms(include_suspend: bool) -> Option<u64> {
 
 #[cfg(target_os = "windows")]
 fn native_ms(include_suspend: bool) -> Option<u64> {
+    use windows::Win32::System::WindowsProgramming::QueryInterruptTime;
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn QueryUnbiasedInterruptTime(interrupt_time: *mut u64) -> i32;
-        fn QueryInterruptTime(interrupt_time: *mut u64);
     }
     let mut time = 0;
     // Unbiased interrupt time excludes sleep/hibernation; units are 100 ns.
     // https://learn.microsoft.com/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttime
     if include_suspend {
-        unsafe {
-            QueryInterruptTime(&mut time);
-        }
-        Some(time / 10_000)
+        Some(unsafe { QueryInterruptTime() } / 10_000)
     } else if unsafe { QueryUnbiasedInterruptTime(&mut time) } != 0 {
         Some(time / 10_000)
     } else {
