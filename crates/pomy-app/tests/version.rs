@@ -8,7 +8,10 @@ fn executable_prints_its_version_without_opening_a_window() {
         .unwrap();
 
     assert!(output.status.success());
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "pomy 1.0.0\n");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("pomy {}\n", env!("CARGO_PKG_VERSION"))
+    );
 }
 
 #[test]

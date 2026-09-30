@@ -6,17 +6,18 @@ publisher = "Pomy contributors"
 authors = ["Pomy contributors"]
 description = "A private Pomodoro timer, Kanban board, and activity journal"
 category = "Productivity"
+homepage = "https://github.com/shuvrojit/pomy"
 binariesDir = "target/release-build/release"
 outDir = "artifacts/packages"
 icons = ["packaging/icons/*.png"]
 licenseFile = "LICENSE"
-resources = ["LICENSE", "README.md", "docs"]
+resources = ["LICENSE", "README.md", "CHANGELOG.md", "docs"]
 binaries = [{ path = "pomy", main = true }]
 
 [deb]
 section = "utils"
 priority = "optional"
-depends = ["libc6", "libgcc-s1", "libasound2 | libasound2t64", "libx11-6", "libxkbcommon0", "libwayland-client0", "libegl1", "libgl1"]
+depends = ["libc6 (>= 2.39)", "libgcc-s1", "libasound2 | libasound2t64", "libx11-6", "libxrandr2", "libxi6", "libxcursor1", "libxkbcommon0", "libwayland-client0", "libegl1", "libgl1"]
 desktopTemplate = "packaging/pomy.desktop.hbs"
 
 [macos]

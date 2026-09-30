@@ -12,7 +12,7 @@ export POMY_INSTALL_PREFIX := $(PREFIX)
 export POMY_INSTALL_DESTDIR := $(DESTDIR)
 export POMY_BUILD_DIR := $(BUILD_DIR)
 
-.PHONY: all help build run install uninstall fmt check test test-install
+.PHONY: all help build run install uninstall fmt check test test-install test-release release-check
 
 all: build
 
@@ -26,6 +26,7 @@ help:
 	  'make check        Check formatting and run strict Clippy' \
 	  'make test         Run Rust and installation tests' \
 	  'make test-install Test installation in temporary directories' \
+	  'make release-check Check release versions and packaging tests' \
 	  'Overrides: PREFIX=/absolute/path DESTDIR=/staging/path BUILD_DIR=path BUILD_JOBS=2'
 
 build:
@@ -50,6 +51,14 @@ check:
 test:
 	$(CARGO) test --workspace --locked -j "$(BUILD_JOBS)"
 	$(PYTHON) scripts/test-install.py
+	$(PYTHON) scripts/test-release.py
 
 test-install:
 	$(PYTHON) scripts/test-install.py
+
+test-release:
+	$(PYTHON) scripts/test-release.py
+
+release-check:
+	$(PYTHON) scripts/release.py check
+	$(PYTHON) scripts/test-release.py

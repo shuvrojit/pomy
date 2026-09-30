@@ -1,46 +1,225 @@
-name: Build unsigned packages
+name: Build and publish Pomy release
+
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release after every platform package passes validation
+        required: true
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   package:
+    name: Build ${{ matrix.platform }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
+            platform: linux-x86_64
+            target: x86_64-unknown-linux-gnu
             formats: deb,appimage
-          - os: windows-latest
+          - os: windows-2022
+            platform: windows-x86_64
+            target: x86_64-pc-windows-msvc
             formats: nsis
-          - os: macos-latest
+          - os: macos-15-intel
+            platform: macos-x86_64
+            target: x86_64-apple-darwin
+            formats: app,dmg
+          - os: macos-15
+            platform: macos-aarch64
+            target: aarch64-apple-darwin
             formats: app,dmg
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      NO_STRIP: '1'
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: ${{ matrix.target }}
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: '. -> target/release-build'
-      - name: Linux development libraries
+      - name: Install Linux packaging and development libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev libegl1-mesa-dev
-      - run: cargo test --workspace --locked
-      - run: cargo build -p pomy --release --locked --target-dir target/release-build
-      - run: cargo install cargo-packager --version 0.11.8 --locked
-      - run: cargo packager --config Packager.toml --formats ${{ matrix.formats }}
-      - name: Archive macOS app while preserving permissions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxkbcommon-dev \
+            libwayland-dev libasound2-dev libudev-dev libegl1-mesa-dev \
+            rpm fuse3 libfuse2t64
+      - name: Check release version
+        run: python scripts/release.py check
+      - name: Test release tooling
+        run: python scripts/test-release.py
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --target-dir target/release-build --target ${{ matrix.target }} -j 2 -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked --target-dir target/release-build --target ${{ matrix.target }} -j 2
+      - name: Build release binary
+        run: cargo build -p pomy --release --locked --target-dir target/release-build --target ${{ matrix.target }} -j 2
+      - name: Check binary version
+        env:
+          POMY_BINARY: target/release-build/${{ matrix.target }}/release/pomy${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          python -c 'import os, pathlib, subprocess, tomllib; version = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"]; result = subprocess.run([os.environ["POMY_BINARY"], "--version"], capture_output=True, text=True, check=True); print(result.stdout, end=""); assert result.stdout.strip() == f"pomy {version}"'
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Generate target-specific packager config
+        run: python scripts/release.py config --target ${{ matrix.target }} --output artifacts/Packager.json
+      - name: Package native formats
+        env:
+          CARGO_PACKAGER_CONFIG: artifacts/Packager.json
+        run: cargo packager --config artifacts/Packager.json --formats ${{ matrix.formats }}
+      - name: Smoke test Linux AppImage and inspect package metadata
+        if: runner.os == 'Linux'
+        run: |
+          python -c 'import glob, os, pathlib, subprocess, tomllib; version = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"]; apps = glob.glob("artifacts/packages/*.AppImage"); assert apps, "No AppImage was produced"; result = subprocess.run([apps[0], "--version"], capture_output=True, text=True, check=True); print(result.stdout, end=""); assert result.stdout.strip() == f"pomy {version}"'
+          dpkg-deb --info artifacts/packages/*.deb
+      - name: Build RPM
+        if: runner.os == 'Linux'
+        run: python scripts/release.py rpm --binary target/release-build/${{ matrix.target }}/release/pomy --out artifacts/packages
+      - name: Verify RPM metadata
+        if: runner.os == 'Linux'
+        run: |
+          rpm -qp --info artifacts/packages/*.rpm
+          rpm -qp --requires artifacts/packages/*.rpm
+      - name: Verify macOS disk image and app signature
         if: runner.os == 'macOS'
-        run: tar -czf artifacts/packages/Pomy.app.tar.gz -C artifacts/packages Pomy.app
+        run: |
+          hdiutil verify artifacts/packages/*.dmg
+          codesign --verify --deep --strict --verbose=2 artifacts/packages/Pomy.app
+      - name: Stage release archives and validate platform packages
+        run: python scripts/release.py stage --platform ${{ matrix.platform }} --binary target/release-build/${{ matrix.target }}/release/pomy${{ runner.os == 'Windows' && '.exe' || '' }} --packages artifacts/packages --out artifacts/release
       - uses: actions/upload-artifact@v4
         with:
-          name: pomy-${{ matrix.os }}-unsigned
-          path: |
-            artifacts/packages/*.deb
-            artifacts/packages/*.AppImage
-            artifacts/packages/*.exe
-            artifacts/packages/*.dmg
-            artifacts/packages/*.tar.gz
+          name: release-${{ matrix.platform }}
+          path: artifacts/release/*
           if-no-files-found: error
+
+  source:
+    name: Create vendored source archive
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check release version
+        run: python scripts/release.py check
+      - name: Test release tooling
+        run: python scripts/test-release.py
+      - name: Vendor Rust dependencies
+        run: |
+          mkdir -p artifacts
+          cargo vendor --locked --versioned-dirs artifacts/vendor > artifacts/vendor-config.toml
+      - name: Create source archive
+        run: python scripts/release.py source --vendor artifacts/vendor --vendor-config artifacts/vendor-config.toml --out artifacts/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source
+          path: artifacts/release/*
+          if-no-files-found: error
+
+  publish:
+    name: Validate and publish release
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: [package, source]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: artifacts/release
+          merge-multiple: true
+      - name: Verify complete release set and write checksums
+        run: python scripts/release.py verify --directory artifacts/release
+      - name: Read release version
+        id: release
+        run: |
+          VERSION=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Refuse an existing published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > release-draft.txt 2>/dev/null; then
+            if [ "$(cat release-draft.txt)" != "true" ]; then
+              echo "Release $TAG is already published; refusing to overwrite it." >&2
+              exit 1
+            fi
+          fi
+      - name: Create or verify annotated version tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+            TAG_COMMIT=$(git rev-parse "refs/tags/$TAG^{}")
+            if [ "$TAG_COMMIT" != "$GITHUB_SHA" ]; then
+              echo "Tag $TAG points to $TAG_COMMIT, expected $GITHUB_SHA; refusing to move it." >&2
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" "$GITHUB_SHA" -m "Pomy ${TAG#v}"
+            git push origin "refs/tags/$TAG"
+          fi
+      - name: Create or refresh the matching draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          NOTES="docs/releases/$VERSION.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/release/* --clobber
+          else
+            gh release create "$TAG" --verify-tag --draft --title "Pomy $VERSION" --notes-file "$NOTES" artifacts/release/*
+          fi
+      - name: Publish validated release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false --latest

@@ -506,29 +506,35 @@ Tray pixmaps and Waybar captures are saved as `artifacts/tray-running*.png`,
 
 ## Packages
 
-After the release build above, install the pinned packager and choose your native format:
+Download packages from the [latest release](https://github.com/shuvrojit/pomy/releases/latest).
+For Linux, install a DEB with `sudo apt install ./pomy-1.0.0-linux-x86_64.deb`, or an
+RPM with `sudo dnf install ./pomy-1.0.0-linux-x86_64.rpm`. For the tarball, run
+`tar -xzf pomy-1.0.0-linux-x86_64.tar.gz` and launch the extracted
+`pomy-1.0.0-linux-x86_64/bin/pomy`. For the AppImage, run
+`chmod +x pomy-1.0.0-linux-x86_64.AppImage` then launch it. Windows users can run the
+setup EXE or extract the portable ZIP and start `pomy.exe`. On macOS, open the matching
+DMG and drag Pomy to Applications.
 
-```sh
-cargo install cargo-packager --version 0.11.8 --locked
-cargo packager --config Packager.toml --formats deb,appimage  # Linux
-cargo packager --config Packager.toml --formats nsis          # Windows
-cargo packager --config Packager.toml --formats app,dmg       # macOS
-```
+See the [1.0.0 release notes](docs/releases/1.0.0.md) for all asset names and platform
+requirements. Linux binaries use Ubuntu 24.04 (glibc 2.39) as their build baseline.
+Windows installers are unsigned. macOS apps are ad-hoc signed and not notarized, so the
+first launch may require confirmation in system settings. Native interactive smoke
+validation has not been performed on Windows or macOS.
 
-Outputs are under `artifacts/packages/`. The manual **Build unsigned packages** GitHub
-Actions workflow builds on each native OS and uploads artifacts; it does not publish a
-release. Set `MACOSX_DEPLOYMENT_TARGET=11.0` when building macOS. Packaging follows the
-[cargo-packager configuration](https://docs.crabnebula.dev/packager/configuration/).
-Its first run downloads packaging helpers. Icons can be regenerated with
-`cargo run -p pomy --example icons`.
-
-Packages are unsigned. There is no updater. Linux packages require a compatible glibc;
-build on the oldest distribution you support (CI uses Ubuntu 24.04). Locally produced
-packages reflect this build machine's libraries and are not a portability certification.
+Release artifacts include `SHA256SUMS`. Verify an artifact from its directory with
+`sha256sum -c SHA256SUMS` (or `shasum -a 256 -c SHA256SUMS` on macOS).
+Pomy has no updater; check the release page for updates. For maintainers, see
+[release process](docs/RELEASING.md).
 
 Legacy Electron data import, cloud sync, screenshots, project inference, word clouds,
-and desktop-shell extensions are outside this version. The Rust implementation and
-original clock icon are licensed under [GPL-3.0-only](LICENSE).
+and desktop-shell extensions are outside this version.
+
+## License
+
+Pomy and its original clock icon are licensed under the
+[GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE).
+Release packages include the license; the source archive includes vendored Rust
+dependencies and their licenses.
 
 See [the implementation record](docs/IMPLEMENTATION.md) for the plan, module boundaries,
 and red/green evidence.

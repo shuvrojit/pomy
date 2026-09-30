@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pomy
+Comment=A private Pomodoro timer, Kanban board, and activity journal
+Exec=pomy
+Icon=org.pomy.Pomy
+Terminal=false
+Categories=Office;
+StartupWMClass=org.pomy.Pomy
