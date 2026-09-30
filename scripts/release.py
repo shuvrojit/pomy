@@ -52,7 +52,7 @@ def linux_tree(root, binary, destination):
         shutil.copytree(root / "docs", destination / "share/doc/pomy/docs")
 
 
-def stage(root, release_version, platform, binary, packages, out):
+def stage(root, release_version, platform, binary, packages, out, *, portable_only=False):
     formats = {"linux-x86_64": ("deb", "rpm", "AppImage"),
                "windows-x86_64": ("exe",),
                "macos-x86_64": ("dmg",), "macos-aarch64": ("dmg",)}
@@ -60,7 +60,9 @@ def stage(root, release_version, platform, binary, packages, out):
         raise ValueError(f"Unsupported platform: {platform}")
     binary = binary.resolve(strict=True)
     sources = []
-    for extension in formats[platform]:
+    if portable_only and platform.startswith("macos"):
+        raise ValueError("macOS releases require a DMG")
+    for extension in (() if portable_only else formats[platform]):
         matches = list(packages.glob(f"*.{extension}"))
         if len(matches) != 1 or matches[0].stat().st_size == 0:
             raise ValueError(f"Expected exactly one nonempty {extension} package")
@@ -97,7 +99,7 @@ TARGETS = {"x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc",
            "x86_64-apple-darwin", "aarch64-apple-darwin"}
 
 
-def config(root, target, output):
+def config(root, target, output, *, packages_dir=None):
     if target not in TARGETS:
         raise ValueError(f"Unsupported target: {target}")
     root = root.resolve()
@@ -110,6 +112,8 @@ def config(root, target, output):
         settings[key] = [str(root / path) for path in settings[key]]
     settings["deb"]["desktopTemplate"] = str(root / settings["deb"]["desktopTemplate"])
     settings["macos"]["signingIdentity"] = "-"
+    if packages_dir is not None:
+        settings["outDir"] = str(packages_dir.resolve())
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 

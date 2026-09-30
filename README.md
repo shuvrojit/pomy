@@ -89,6 +89,8 @@ prefix uses the standard per-user location.
 
 Override `BUILD_DIR` to change the release build directory and `BUILD_JOBS` to change
 Cargo's parallelism (default: 2). Windows and macOS use the native packages described below.
+Maintainers can build release packages locally with the native build scripts; see the
+[local release build instructions](docs/RELEASING.md#build-release-packages-locally).
 
 ## Workflows
 
