@@ -3264,7 +3264,7 @@ dependencies = [
 
 [[package]]
 name = "pomy"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ashpd",
  "auto-launch",
@@ -3299,7 +3299,7 @@ dependencies = [
 
 [[package]]
 name = "pomy-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "regex",
@@ -3311,7 +3311,7 @@ dependencies = [
 
 [[package]]
 name = "pomy-platform"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -3332,7 +3332,7 @@ dependencies = [
 
 [[package]]
 name = "pomy-storage"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "pomy-core",
  "rusqlite",

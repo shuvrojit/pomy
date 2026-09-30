@@ -20,9 +20,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut diagnostics = false;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
+            Some("--version" | "-V") => {
+                println!("pomy {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
             Some("--help" | "-h") => {
                 println!(
-                    "Pomy — a private desktop focus timer\n\nUsage: pomy [--data-dir PATH] [--diagnostics]\n\n  --data-dir PATH       Store records in this directory\n  --diagnostics         Print desktop capabilities without recording activity\n  --smoke-seconds N     Close this instance after N seconds (UI validation)\n  --help               Show this help"
+                    "Pomy — a private desktop focus timer\n\nUsage: pomy [--data-dir PATH] [--diagnostics]\n\n  --data-dir PATH       Store records in this directory\n  --diagnostics         Print desktop capabilities without recording activity\n  --smoke-seconds N     Close this instance after N seconds (UI validation)\n  --help, -h            Show this help\n  --version, -V         Show the application version"
                 );
                 return Ok(());
             }

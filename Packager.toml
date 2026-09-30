@@ -1,6 +1,6 @@
 name = "pomy"
 productName = "Pomy"
-version = "0.1.0"
+version = "1.0.0"
 identifier = "org.pomy.Pomy"
 publisher = "Pomy contributors"
 authors = ["Pomy contributors"]
